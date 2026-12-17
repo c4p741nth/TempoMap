@@ -109,11 +109,17 @@ public sealed partial class EditorViewModel : ObservableObject, IDisposable
     /// Shifter, where the model scored 0.585 against the analyzer's 0.296 but Normal kept the analyzer), or drift with N
     /// beats per red line (1 = a red line on every drum hit).
     /// </summary>
-    public IReadOnlyList<string> AutoModes { get; } = [NormalMode, BeatModelMode, "Drift 1 beat", "Drift 4 beats", "Drift 8 beats", "Drift 16 beats", "Drift 32 beats"];
+    public IReadOnlyList<string> AutoModes { get; } = [CompareMode, NormalMode, BeatModelMode, .. DriftBeatChoices.Select(DriftMode)];
+    /// <summary>Beats per red line offered as drift modes.</summary>
+    public static IReadOnlyList<int> DriftBeatChoices { get; } = [1, 4, 8, 16, 32];
+    public static string DriftMode(int beats) => beats == 1 ? "Drift 1 beat" : "Drift " + beats.ToString(Invariant) + " beats";
+    /// <summary>Every mode at once, listed with how well each agrees with the beat model (<see cref="ModeCandidates"/>); Normal's answer is shown first.</summary>
+    public const string CompareMode = "Compare all";
     public const string NormalMode = "Normal";
     public const string BeatModelMode = "Beat model";
     public bool BeatModelSelected => autoMode == BeatModelMode;
-    private string autoMode = NormalMode;
+    public bool CompareSelected => autoMode == CompareMode;
+    private string autoMode = CompareMode;
     public string SelectedAutoMode { get => autoMode; set => SetProperty(ref autoMode, AutoModes.Contains(value) ? value : autoMode); }
     /// <summary>Beats per drift red line; 0 in Normal and Beat model modes.</summary>
     public int DriftBeatsPerLine => autoMode.StartsWith("Drift ", StringComparison.Ordinal) ? int.Parse(autoMode.Split(' ')[1], Invariant) : 0;
@@ -439,7 +445,7 @@ public sealed partial class EditorViewModel : ObservableObject, IDisposable
             Edits = new(reds, normalizeSv ? LiveNormalization.FromDocument(reds, loadedGreens) : loadedGreens, normalizeSv);
             Edits.Changed += TimingChanged;
             Document = doc; BeatmapPath = doc is null ? null : Path.GetFullPath(path); AudioPath = song; Audio = null;
-            Proposal = null; MultiProposal = null; ProposalOffsetText = ""; range = null; rangeAnchor = null; RangeChanged();
+            Proposal = null; MultiProposal = null; ModeCandidates = []; ProposalOffsetText = ""; range = null; rangeAnchor = null; RangeChanged();
             PositionMs = 0; start = 0; span = 10000;
             playing = false; followSuspended = false; nextEngineReadMs = 0;
             playheadClock.Synchronize(0, wallMilliseconds(), 1, false, snap: true);
@@ -1019,7 +1025,7 @@ public sealed partial class EditorViewModel : ObservableObject, IDisposable
     {
         if (IsBusy || Audio is null) { if (Audio is null) Status = "Load audio before auto-timing."; return; }
         if (!TryLockedBpm(out double? bpm)) return;
-        CancelDrag(); IsBusy = true; Proposal = null; MultiProposal = null;
+        CancelDrag(); IsBusy = true; Proposal = null; MultiProposal = null; ModeCandidates = [];
         Status = "Analyzing audio...";
         try
         {
@@ -1263,15 +1269,15 @@ public sealed partial class EditorViewModel : ObservableObject, IDisposable
     /// </summary>
     public async Task AutoTimeAsync(Func<AudioContent, TimingRequest, Task<TimingDetection>> single,
         Func<AudioContent, Task<MultiTimingDetection>> multi, Func<AudioContent, int, Task<MultiTimingDetection>> drift,
-        Func<AudioContent, Task<MultiTimingDetection>>? beatModel = null)
+        Func<AudioContent, Task<MultiTimingDetection>>? beatModel = null, Func<AudioContent, Task<IReadOnlyList<ModeCandidate>>>? compare = null)
     {
         if (LockedBpmText.Trim().Length > 0) await AnalyzeAsync(single);
+        else if (CompareSelected && compare is not null) await CompareModesAsync(compare);
         else if (DriftBeatsPerLine > 0) await AnalyzeDriftAsync(drift);
         else if (BeatModelSelected)
         {
             if (beatModel is null) { Status = "The beat model is not available in this build; choose Normal."; return; }
-            await AnalyzeLinesAsync(beatModel, "Running the beat model...",
-                " Beat model mode: the model's red lines for the whole song (Normal uses them only where it is sure). Listen to the result.");
+            await AnalyzeLinesAsync(beatModel, "Running the beat model...", BeatModelNote);
         }
         else await AnalyzeLinesAsync(multi, "Analyzing audio...", null, oneLineAsSingle: true);
     }
@@ -1284,12 +1290,70 @@ public sealed partial class EditorViewModel : ObservableObject, IDisposable
     public async Task AnalyzeDriftAsync(Func<AudioContent, int, Task<MultiTimingDetection>> analyze)
     {
         int beats = DriftBeatsPerLine;
-        // On every beat, every red line would also be a bar line: count 4/4 bars from the first line instead.
-        await AnalyzeLinesAsync(audio => analyze(audio, beats), "Tracking beats for a drifting tempo...",
-            beats == 1 ? " Drift mode: a red line on every beat (fewer where the spacing repeats); bar lines every 4 beats from the first line, Bar line here moves them."
-                : " Drift mode: one red line every " + beats.ToString(Invariant) + " beats.",
-            beats == 1 ? p => p with { Sections = BarLines.FromDownbeat(p.Sections, 0).Lines } : null);
+        await AnalyzeLinesAsync(audio => analyze(audio, beats), "Tracking beats for a drifting tempo...", DriftNote(beats), DriftArrange(beats));
     }
+
+    private const string BeatModelNote = " Beat model mode: the model's red lines for the whole song (Normal uses them only where it is sure). Listen to the result.";
+    private static string DriftNote(int beats) => beats == 1
+        ? " Drift mode: a red line on every beat (fewer where the spacing repeats); bar lines every 4 beats from the first line, Bar line here moves them."
+        : " Drift mode: one red line every " + beats.ToString(Invariant) + " beats.";
+    // On every beat, every red line would also be a bar line: count 4/4 bars from the first line instead.
+    private static Func<MultiTimingProposal, MultiTimingProposal>? DriftArrange(int beats) =>
+        beats == 1 ? p => p with { Sections = BarLines.FromDownbeat(p.Sections, 0).Lines } : null;
+
+    private IReadOnlyList<ModeCandidate> modeCandidates = [];
+    private ModeCandidate? selectedModeCandidate;
+    /// <summary>Compare all's answers, best agreement with the beat model first; empty after any other Auto-time.</summary>
+    public IReadOnlyList<ModeCandidate> ModeCandidates
+    {
+        get => modeCandidates;
+        private set { SetProperty(ref modeCandidates, value); selectedModeCandidate = null; OnPropertyChanged(nameof(SelectedModeCandidate)); OnPropertyChanged(nameof(HasModeCandidates)); }
+    }
+    public bool HasModeCandidates => modeCandidates.Count > 0;
+    /// <summary>The compared mode shown as the proposal; choosing another shows its red lines instead (nothing is applied).</summary>
+    public ModeCandidate? SelectedModeCandidate
+    {
+        get => selectedModeCandidate;
+        set { if (IsBusy || value is null || ReferenceEquals(value, selectedModeCandidate) || !modeCandidates.Contains(value)) return; selectedModeCandidate = value; OnPropertyChanged(); ShowCandidate(value); }
+    }
+
+    /// <summary>
+    /// Compare all: every Auto-time mode on the song, listed with how well its beats agree with the beat model's (an estimate
+    /// known without a map; docs/PHASE1-STATUS.md E62). Normal's answer is the proposal at first, so Apply without a choice
+    /// gives what Normal gives; another mode is a choice in the list.
+    /// </summary>
+    public async Task CompareModesAsync(Func<AudioContent, Task<IReadOnlyList<ModeCandidate>>> compare)
+    {
+        IReadOnlyList<ModeCandidate> found = [];
+        await AnalyzeLinesAsync(async audio =>
+        {
+            found = await compare(audio);
+            return (found.FirstOrDefault(c => c.Mode == NormalMode) ?? found.FirstOrDefault())?.Detection ?? new MultiTimingDetection([], "no mode found a timing");
+        }, "Comparing every Auto-time mode...", null, oneLineAsSingle: true);
+        if (found.Count == 0 || !HasProposal) return;
+        ModeCandidates = found;
+        selectedModeCandidate = found.FirstOrDefault(c => c.Mode == NormalMode) ?? found[0];
+        OnPropertyChanged(nameof(SelectedModeCandidate));
+        Status = CompareSummary(selectedModeCandidate) + " " + Status;
+    }
+
+    private void ShowCandidate(ModeCandidate candidate)
+    {
+        string note = candidate.Mode == BeatModelMode ? BeatModelNote : "";
+        Func<MultiTimingProposal, MultiTimingProposal>? arrange = null;
+        if (candidate.Mode.StartsWith("Drift ", StringComparison.Ordinal))
+        {
+            int beats = int.Parse(candidate.Mode.Split(' ')[1], Invariant);
+            note = DriftNote(beats); arrange = DriftArrange(beats);
+        }
+        CancelDrag(); Proposal = null; MultiProposal = null; ProposalOffsetText = "";
+        ShowDetection(candidate.Detection, note, arrange, oneLineAsSingle: candidate.Mode == NormalMode);
+        Status = CompareSummary(candidate) + " " + Status;
+    }
+
+    private string CompareSummary(ModeCandidate shown) =>
+        "Compare all: showing " + shown.Mode + " (" + ModeCandidate.Percent(shown.Agreement) + "); highest agreement with the beat model: " +
+        string.Join(", ", modeCandidates.Take(3).Select(c => c.Mode + " " + ModeCandidate.Percent(c.Agreement))) + ".";
 
     private async Task AnalyzeLinesAsync(Func<AudioContent, Task<MultiTimingDetection>> analyze, string working, string? note,
         Func<MultiTimingProposal, MultiTimingProposal>? arrange = null, bool oneLineAsSingle = false)
@@ -1301,36 +1365,42 @@ public sealed partial class EditorViewModel : ObservableObject, IDisposable
             Status = "The BPM box forces one BPM, so multi-BPM auto-time is not used. Clear it to detect tempo changes.";
             return;
         }
-        CancelDrag(); IsBusy = true; Proposal = null; MultiProposal = null; ProposalOffsetText = "";
+        CancelDrag(); IsBusy = true; Proposal = null; MultiProposal = null; ModeCandidates = []; ProposalOffsetText = "";
         Status = working;
         try
         {
             var detection = await analyze(Audio);
             AnalysisToken.ThrowIfCancellationRequested();
-            var found = MultiTimingProposal.FromDetection(detection);
-            // Played drums: a hint only, the 2026-10-18 probe could not measure most live songs (DrumWobble).
-            string hint = detection.LiveDrums is { } live
-                ? " The drums push and drag " + live.WobbleMs.ToString("0.0", Invariant) + " ms from beat to beat (" +
-                  live.Beats.ToString(Invariant) + " beats measured): played live? For a red line on every drum hit, choose Drift 1 beat and Auto-time again."
-                : "";
-            // The beat model's red lines were chosen over the analyzer's for this song (docs/PHASE4-STATUS.md N4).
-            if (detection.BeatModelUsed) hint = " Timed by the beat model trained on ranked maps (the analyzer was less sure here); listen to the result." + hint;
-            // What the detection moved after the analysis: the first line onto a bar start, the lines onto the waveform's edge.
-            hint = detection.Note + hint;
-            if (oneLineAsSingle && found.Sections.Count == 1)
-            {
-                var line = found.Sections[0];
-                // Status 16 and up: the original detector itself only had an approximate BPM (Billie Jean).
-                Proposal = new AutoTimingProposal(OsuPrecision.Bpm(line.Bpm), line.Time, detection.Status >= 16, detection.Status);
-                ProposalOffsetText = OsuPrecision.FormatTime(line.Time);
-                Status = Proposal.Description + (hint.Length > 0 ? "." + hint : "");
-                return;
-            }
-            MultiProposal = arrange is null ? found : arrange(found);
-            Status = MultiProposal.Summary + note + hint;
+            ShowDetection(detection, note, arrange, oneLineAsSingle);
         }
         catch (Exception ex) { Status = "Auto-time failed: " + ex.Message; }
         finally { IsBusy = false; }
+    }
+
+    /// <summary>A detection as the proposal waiting for Apply: one line with its offset editable, or the list of red lines.</summary>
+    private void ShowDetection(MultiTimingDetection detection, string? note, Func<MultiTimingProposal, MultiTimingProposal>? arrange, bool oneLineAsSingle)
+    {
+        var found = MultiTimingProposal.FromDetection(detection);
+        // Played drums: a hint only, the 2026-10-18 probe could not measure most live songs (DrumWobble).
+        string hint = detection.LiveDrums is { } live
+            ? " The drums push and drag " + live.WobbleMs.ToString("0.0", Invariant) + " ms from beat to beat (" +
+              live.Beats.ToString(Invariant) + " beats measured): played live? For a red line on every drum hit, choose Drift 1 beat and Auto-time again."
+            : "";
+        // The beat model's red lines were chosen over the analyzer's for this song (docs/PHASE4-STATUS.md N4).
+        if (detection.BeatModelUsed) hint = " Timed by the beat model trained on ranked maps (the analyzer was less sure here); listen to the result." + hint;
+        // What the detection moved after the analysis: the first line onto a bar start, the lines onto the waveform's edge.
+        hint = detection.Note + hint;
+        if (oneLineAsSingle && found.Sections.Count == 1)
+        {
+            var line = found.Sections[0];
+            // Status 16 and up: the original detector itself only had an approximate BPM (Billie Jean).
+            Proposal = new AutoTimingProposal(OsuPrecision.Bpm(line.Bpm), line.Time, detection.Status >= 16, detection.Status);
+            ProposalOffsetText = OsuPrecision.FormatTime(line.Time);
+            Status = Proposal.Description + (hint.Length > 0 ? "." + hint : "");
+            return;
+        }
+        MultiProposal = arrange is null ? found : arrange(found);
+        Status = MultiProposal.Summary + note + hint;
     }
 
     /// <summary>Replaces every red line with the multi-BPM proposal in one undo step. Green lines are untouched.</summary>

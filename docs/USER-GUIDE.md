@@ -15,6 +15,12 @@ Applying a proposal asks before replacing red lines; green points are retained.
 Typing a BPM locks it, including when you type over a previous result and run Auto-time again.
 Only offset is fitted. Clear the BPM box to detect BPM automatically again.
 
+**Compare all** (the default mode) runs every mode and lists them beside **Apply**: mode, red lines and a % for how
+well its beats agree with the beat model's beats, best first. Normal's answer is shown first, so Apply without a
+choice gives Normal's lines; choose another row to see and apply that mode's lines. The % is an estimate without a
+map (on 163 ranked maps it followed the real score with correlation 0.94), not a guarantee. Choose **Normal** in
+the mode box for the faster single answer.
+
 Use **Normal** for steady or multi-BPM songs. **Drift** modes suit recordings whose tempo moves gradually:
 they fit a continuous grid with red lines at the chosen beat interval. Review the waveform and listen before applying.
 The detector can choose half/double tempo or miss short/quiet transitions; hand editing and section tools help.

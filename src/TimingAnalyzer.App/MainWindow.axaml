@@ -323,7 +323,7 @@
               <Button x:Name="AutoTimeButton" Classes="primary" Content="Auto-time" Click="AutoTime"
                       ToolTip.Tip="Ctrl+T. Analyze the whole song and propose red lines; nothing changes until Apply. Normal: one red line for a steady song (offset editable), a red line per tempo change otherwise. Drift: a red line every N beats on a grid that follows a drifting tempo; 1 beat puts one on every drum hit (drums played live). With a BPM in the box: one red line at that BPM." />
               <ComboBox Width="104" ItemsSource="{Binding AutoModes}" SelectedItem="{Binding SelectedAutoMode, Mode=TwoWay}"
-                        ToolTip.Tip="Normal suits almost every song (it uses the beat model's red lines by itself where it is sure they are better). Beat model: the model's red lines for the whole song, for hard songs Normal keeps on the analyzer (Camellia - Parallel Universe Shifter); listen to the result. Drift is for a tempo that drifts or drums played live (Billie Jean): fewer beats per red line follow the drums more closely; 1 beat = a red line on every drum hit. Drift lines on a steady song are worse than one red line." />
+                        ToolTip.Tip="Compare all (default) runs every mode and lists each with how well it agrees with the beat model, Normal's answer shown first; choose another in the list beside Apply. Normal suits almost every song (it uses the beat model's red lines by itself where it is sure they are better). Beat model: the model's red lines for the whole song, for hard songs Normal keeps on the analyzer (Camellia - Parallel Universe Shifter); listen to the result. Drift is for a tempo that drifts or drums played live (Billie Jean): fewer beats per red line follow the drums more closely; 1 beat = a red line on every drum hit. Drift lines on a steady song are worse than one red line." />
                 <StackPanel x:Name="ApplyRow" Classes="group">
                   <TextBlock Text="BPM" />
                   <TextBox x:Name="AnalysisBpmBox" Width="64" PlaceholderText="auto" Text="{Binding AnalysisBpmText, Mode=TwoWay}" ToolTip.Tip="A BPM you type stays locked: Auto-time fits only the offset, including when you edit a previous result. Clear the box to detect BPM automatically." />
@@ -332,6 +332,9 @@
                   <Button x:Name="ApplyProposalButton" Classes="primary" Content="Apply" Click="ApplyAutoTime" IsEnabled="{Binding HasProposal}"
                           ToolTip.Tip="Ctrl+Enter. Replace all red lines with the proposal (asks first). One undo step; green lines stay." />
                 </StackPanel>
+                <ComboBox x:Name="ModeCandidatesBox" MinWidth="230" ItemsSource="{Binding ModeCandidates}" SelectedItem="{Binding SelectedModeCandidate, Mode=TwoWay}"
+                          IsVisible="{Binding HasModeCandidates}" AutomationProperties.Name="Compared Auto-time modes"
+                          ToolTip.Tip="Compare all: every Auto-time mode on this song, best first. % = how well the mode's beats agree with the beat model's beats within 10 ms (a constant offset does not count), an estimate without a map: on 163 ranked maps it followed the real score with correlation 0.94. Beat model's % is lowered by 9 points, what it reads high on average, as its lines are built from those beats. Choose a row to see its red lines; Apply uses them." />
             </WrapPanel>
             </Border>
             <!-- Shift: fine-tune red lines by a fraction of their beat or by milliseconds, and their BPM by a step. -->

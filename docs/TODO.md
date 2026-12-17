@@ -57,6 +57,14 @@ Nothing open. T1-T6 done, parity 45/45 (rechecked 2026-10-18).
 - [ ] Phase check by ear of the beat-head phase on the 38 evaluation songs it made worse (M1LLI0N PP 0.951 → 0.579,
   IRIS 0.752 → 0.592): the sets improved (every set equal or better), single songs did not all.
 
+## Compare all and line placement (2026-12-17, E62-E63 in `PHASE1-STATUS.md`)
+
+- [x] Compare all: every Auto-time mode listed with its agreement with the beat model; Normal stays the proposal until chosen.
+- [x] Runs on Linux (`tools/run-linux.sh`).
+- [ ] Click through Compare all in the window and listen to a chosen drift row on a live song.
+- [ ] Red line of each later section one beat (or 2-4 beats) off the map's in 164 of the 279 changes it places a line for (`timing-eval line-position`): bar start for every section (E64).
+- [ ] Automatic choice from the list fails the ship rule only on B tune (0.977 → 0.928); a guard for single-tempo songs would be needed first.
+
 ## Phase 2 multi-BPM (`PHASE2-STATUS.md`)
 
 - [x] M2 gate "MAMBO boundaries": the M reference was re-saved in osu! from our own output on 2026-10-17, so the

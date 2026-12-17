@@ -184,6 +184,53 @@ public class MultiTimingTests
     }
 
     [Fact]
+    public async Task CompareAllListsEveryModeShowsNormalFirstAndSwitchesOnChoice()
+    {
+        var vm = await Loaded(new TimingPoint(0, 500));
+        Assert.Equal(EditorViewModel.CompareMode, vm.SelectedAutoMode); // the default
+        var calls = new List<string>();
+        Task<TimingDetection> Single(AudioContent a, TimingRequest r) { calls.Add("single"); return Task.FromResult(new TimingDetection(160, 352, null, 0, null)); }
+        Task<MultiTimingDetection> Multi(AudioContent a) { calls.Add("multi"); return Task.FromResult(new MultiTimingDetection([new TimingPoint(351, 375)])); }
+        Task<MultiTimingDetection> Drift(AudioContent a, int beats) { calls.Add("drift " + beats); return Task.FromResult(new MultiTimingDetection([])); }
+        var normal = new ModeCandidate(EditorViewModel.NormalMode, new MultiTimingDetection([new TimingPoint(351, 60000 / 159.997)], null, 3), 0.80);
+        var drift = new ModeCandidate("Drift 4 beats", new MultiTimingDetection([new TimingPoint(351, 375), new TimingPoint(1851, 376), new TimingPoint(3355, 377)]), 0.91);
+        Task<IReadOnlyList<ModeCandidate>> Compare(AudioContent a) { calls.Add("compare"); return Task.FromResult<IReadOnlyList<ModeCandidate>>([drift, normal]); }
+
+        // Normal's answer is the proposal, as Normal mode would give it; the list keeps every mode, best estimate first.
+        await vm.AutoTimeAsync(Single, Multi, Drift, null, Compare);
+        Assert.Equal(["compare"], calls);
+        Assert.Equal([drift, normal], vm.ModeCandidates);
+        Assert.Same(normal, vm.SelectedModeCandidate);
+        Assert.True(vm.HasSingleProposal);
+        Assert.Equal("351", vm.ProposalOffsetText);
+        Assert.StartsWith("Compare all: showing Normal (80 %); highest agreement with the beat model: Drift 4 beats 91 %, Normal 80 %.", vm.Status, StringComparison.Ordinal);
+        Assert.Equal("Drift 4 beats · 3 lines · 91 %", drift.ToString());
+
+        // Choosing a row shows its red lines (nothing is applied), and Apply uses them.
+        vm.SelectedModeCandidate = drift;
+        Assert.False(vm.HasSingleProposal);
+        Assert.Equal(3, vm.MultiProposal!.Sections.Count);
+        Assert.Contains("one red line every 4 beats", vm.Status);
+        Assert.Equal(new TimingPoint(0, 500), Assert.Single(vm.Edits.RedLines));
+        vm.SelectedModeCandidate = normal;
+        Assert.True(vm.HasSingleProposal);
+        vm.SelectedModeCandidate = drift;
+        vm.ApplyMultiProposal(true);
+        Assert.Equal([351, 1851, 3355], vm.Edits.RedLines.Select(p => p.Time));
+
+        // Any other Auto-time clears the list; Normal mode runs Normal alone (the fast path), and Compare all without a
+        // comparer falls back to it.
+        vm.SelectedAutoMode = EditorViewModel.NormalMode;
+        await vm.AutoTimeAsync(Single, Multi, Drift, null, Compare);
+        Assert.Equal(["compare", "multi"], calls);
+        Assert.Empty(vm.ModeCandidates);
+        Assert.Null(vm.SelectedModeCandidate);
+        vm.SelectedAutoMode = EditorViewModel.CompareMode;
+        await vm.AutoTimeAsync(Single, Multi, Drift);
+        Assert.Equal(["compare", "multi", "multi"], calls);
+    }
+
+    [Fact]
     public async Task OneAutoTimeButtonPicksThePathFromTheBpmBoxAndTheMode()
     {
         var vm = await Loaded(new TimingPoint(0, 500));

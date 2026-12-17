@@ -46,7 +46,7 @@ public class SettingsTests
         Assert.False(other.AutoNormalizeSv);
         File.WriteAllText(path, "{\"MusicVolumePercent\":35}");
         Assert.Equal("Dark", EditorSettings.Load(path).Theme); // Existing settings predate appearance choices.
-        Assert.Equal((100.0, 70.0, true, true, "1.0", 4, "Normal", 0),
+        Assert.Equal((100.0, 70.0, true, true, "1.0", 4, EditorViewModel.CompareMode, 0),
             (other.MusicVolumePercent, other.ClickVolumePercent, other.ClickEnabled, other.FollowPlayhead, other.SelectedSpeed, other.SnapDivisor, other.SelectedAutoMode, other.TableTab));
         Assert.Equal((4, 1), (other.SelectedShiftBeatStep.Divisor, other.SelectedShiftMsStep));
     }

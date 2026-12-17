@@ -175,6 +175,39 @@ public sealed class CoreTiming : IDisposable
             new(lines.Select(s => Shifted(s, lagMs)).ToList(), BeatModelUsed: true, Note: EdgeNote(lagMs));
     }
 
+    /// <summary>
+    /// How well a timing's beats agree with the beat model's beats, 0-1: aligned F10 (<see cref="GridAgreement"/>) with the
+    /// model's beat peaks standing in for a map, so a constant offset does not count. An estimate known without the answer,
+    /// shown beside each mode by Compare modes; null without the model or with too few model beats.
+    /// </summary>
+    public double? ModelAgreement(AudioContent audio, IReadOnlyList<TimingPoint> lines)
+    {
+        if (lines.Count == 0 || Heads(audio) is not { } h) return null;
+        var peaks = BeatModelTiming.Beats(h.Beat);
+        if (peaks.Length < 8) return null;
+        var reference = peaks.Zip(peaks.Skip(1), (a, b) => new TimingPoint(a, b - a)).ToList();
+        return GridAgreement.Score(reference, lines, peaks[^1]).AlignedF10;
+    }
+
+    /// <summary>
+    /// Beat model mode's lines are built from the same peaks <see cref="ModelAgreement"/> compares with, so its agreement
+    /// reads high: by 0.094 on average over the 69 tuning-half songs (0.086 on the 94 others; docs/PHASE1-STATUS.md E62).
+    /// </summary>
+    public const double BeatModelSelfBias = 0.09;
+
+    /// <summary>Every Auto-time mode on the same audio, each with its <see cref="ModelAgreement"/> (Beat model's less
+    /// <see cref="BeatModelSelfBias"/>), best first.</summary>
+    public IReadOnlyList<ModeCandidate> CompareModes(AudioContent audio, IReadOnlyList<int> driftBeats)
+    {
+        var modes = new List<(string Mode, MultiTimingDetection Detection)> { (EditorViewModel.NormalMode, DetectMulti(audio)) };
+        if (Heads(audio) is not null) modes.Add((EditorViewModel.BeatModelMode, DetectBeatModel(audio)));
+        foreach (int beats in driftBeats) modes.Add((EditorViewModel.DriftMode(beats), DetectDrift(audio, beats)));
+        return modes.Where(m => m.Detection.Sections.Count > 0)
+            .Select(m => new ModeCandidate(m.Mode, m.Detection, ModelAgreement(audio, m.Detection.Sections) is { } a
+                ? Math.Max(0, a - (m.Mode == EditorViewModel.BeatModelMode ? BeatModelSelfBias : 0)) : null))
+            .OrderByDescending(c => c.Agreement ?? -1).ToList();
+    }
+
     public IReadOnlyList<BpmCandidate> Candidates(AudioContent audio)
     {
         Load(audio); Stage("Comparing BPM candidates");
