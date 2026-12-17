@@ -28,6 +28,10 @@ Status values: `todo`, `in-progress`, `done`, `blocked`.
 
 ## Last stop
 
+- 2026-12-17 · Codex · E80–E83 on base a99f662. Normal rechecks slow sections and Compare all
+  discounts dense Beat model grids. Core passed 60/60. CLI, reference and parity fixtures unchanged.
+  See [E80–E83 checks](PHASE1-STATUS.md#e80e83-checks).
+
 - 2026-12-17 · Codex · E75–E79 on base 39bd5ba. Normal fits short tempo changes after
   multi-BPM detection. Compare all shows local agreement. Core passed 57/57. CLI, reference and
   parity fixtures unchanged. See [E75–E79 checks](PHASE1-STATUS.md#e75e79-checks).

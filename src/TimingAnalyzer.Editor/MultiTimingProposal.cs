@@ -13,6 +13,11 @@ public sealed record MultiTimingDetection(IReadOnlyList<TimingPoint> Sections, s
 /// <summary>One Auto-time mode's answer and how well its beats agree with the beat model's (0-1; null without the model).</summary>
 public sealed record ModeCandidate(string Mode, MultiTimingDetection Detection, double? Agreement, double? TransitionAgreement = null)
 {
+    /// <summary>Beat model can reuse a peak as a new line. Allow one extra line per 32 beats over Normal,
+    /// then discount one beat per excess line, capped at nine percentage points.</summary>
+    public static double DensityPenalty(int lines, int normalLines, int beats) =>
+        normalLines <= 0 || beats <= 0 ? 0 : Math.Clamp((lines - normalLines) / (double)beats - 1.0 / 32, 0, 0.09);
+
     public static string Percent(double? agreement) => agreement is { } a ? (a * 100).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " %" : "no estimate";
     /// <summary>The list row: mode, red lines, agreement with the beat model.</summary>
     public override string ToString() => Mode + " · " + Detection.Sections.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) +

@@ -61,6 +61,8 @@ Nothing open. T1-T6 done, parity 45/45 (rechecked 2026-10-18).
 
 - [x] Compare all lists every mode and previews the highest model match before Apply (E74).
 - [x] Check Yooh - RPG's short steps, 110 BPM section and closing slowdown. Compare all shows agreement near tempo changes (E75–E79).
+- [x] Recheck weak slow sections and both joins in Normal. Discount dense Beat model grids in Compare all (E80–E83).
+- [ ] Test new multi-BPM maps independently. Inspect high model matches with low map agreement, missing tempo changes and absolute offset errors separately.
 - [ ] Check the first bar and same-tempo measure resets separately from beat accuracy. Listen across the short steps on other songs.
 - [x] Runs on Linux (`tools/run-linux.sh`).
 - [ ] Click through Compare all in the window and listen to a chosen drift row on a live song.
@@ -116,4 +118,4 @@ the beat model halves the beat inside the ramp (in-between beats at 0.30-0.49 pr
 
 Re-analyzing every whole-song section of 20 s or more on its own slice after Auto-time (2026-10-18, E33 follow-up):
 held-out aligned F10 unchanged on A, B, C, D and E hold (± 0.002); on Ill it turns 189.3 into 142 but keeps the false
-ramp after it, because the whole-song section boundaries are already wrong there. Auto-time range by hand covers it.
+ramp after it, because the whole-song section boundaries are already wrong there. E80–E82 now verify both joins on weak sections.

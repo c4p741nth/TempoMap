@@ -49,6 +49,40 @@ public class MultiBpmTests
         Assert.All(truth, beat => Assert.True(Error(sections, beat.Item1) < 2, $"beat {beat.Item1}: {Error(sections, beat.Item1):0.0} ms"));
     }
 
+    [Theory]
+    [InlineData(200, 150)]
+    [InlineData(240, 120)]
+    public void LocalRetryReplacesAFalseRampOnlyWhenBothJoinsAreSupported(double detected, double actual)
+    {
+        const int end = 68100;
+        TimingSection[] expected = [new(100, 180), new(16100, actual), new(48100, 180)];
+        TimingSection[] input = [expected[0], new(16200, detected), new(36100, 195), new(38100, 190), new(40100, 180)];
+        var peaks = BeatModelTiming.GridBeats(expected, 100, end);
+        var envelope = Envelope(peaks.Select(t => (t, 1.0)), end);
+        var result = SectionRetry.Refine(input, envelope, peaks, end);
+        Assert.Equal(expected.Select(p => p.Bpm), result.Select(p => p.Bpm));
+        Assert.All(expected.Zip(result), pair => Assert.InRange(Math.Abs(pair.First.TimeMs - pair.Second.TimeMs), 0, 3));
+        Assert.Same(input, SectionRetry.Refine(input, envelope, BeatModelTiming.GridBeats(input, 100, end), end));
+        if (detected == 240)
+            Assert.Same(input, SectionRetry.Refine(input, envelope, [], end));
+        var noExit = Envelope(peaks.Where(t => t < 48100).Select(t => (t, 1.0)), end);
+        Array.Clear(noExit, 48100, end - 48100);
+        Assert.Same(input, SectionRetry.Refine(input, noExit, peaks, end));
+    }
+
+    [Fact]
+    public void LocalRetryPreservesARealTempoStepAndSteadySections()
+    {
+        const int end = 68100;
+        TimingSection[] grid = [new(100, 180), new(16100, 150), new(36100, 165), new(40100, 180)];
+        var peaks = BeatModelTiming.GridBeats(grid, 100, end);
+        var envelope = Envelope(peaks.Select(t => (t, 1.0)), end);
+        var suspect = grid.ToArray();
+        suspect[1] = new(16200, 200);
+        Assert.Same(suspect, SectionRetry.Refine(suspect, envelope, peaks, end));
+        Assert.Same(grid, SectionRetry.Refine(grid, envelope, peaks, end));
+    }
+
     [Fact]
     public void ATempoChangeGetsItsOwnRedLineAtTheChange()
     {

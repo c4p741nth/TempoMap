@@ -22,14 +22,19 @@ to preview it. Your timing stays unchanged until you confirm Apply.
 The percentage measures how closely beats across the song match the model within 10 ms after
 allowing one constant time shift. Short tempo changes and the exact placement of red lines can
 differ from an osu! map even with a high score. Beat model loses nine percentage points because
-it uses the same beats for detection and scoring. Choose **Normal** for a faster single answer.
+it uses the same beats for detection and scoring. If it adds many more red lines than Normal,
+its whole-song score loses up to nine more points.
 
 **Changes** shows model agreement for the four beats on each side of tempo changes of at least
 1% found by Normal. All modes use the same windows. Overlapping beats count once. The estimate
 is hidden when fewer than four model beats fall in those windows. It cannot flag a change that
-Normal missed entirely. Both percentages include the Beat model adjustment.
+Normal missed entirely. Only the first nine-point adjustment applies to Changes.
 
-Use **Normal** for steady or multi-BPM songs. Listen across the changes and near the end.
+Use **Normal** for steady or multi-BPM songs. It analyzes the audio and uses a local beat
+model when available. Saving a project does not train the model. Normal rechecks weak
+interior sections of at least 12 seconds on their own. It can keep a slower tempo at half
+or three quarters of the original if both halves and both transitions support the change.
+Listen across the changes and near the end.
 If the clicks stay on the beat, you can apply Normal directly. Try **Drift** if the clicks
 gradually slip out of time, as can happen with live drums.
 The detector can choose half/double tempo or miss short/quiet transitions; hand editing and section tools help.

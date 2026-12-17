@@ -94,8 +94,47 @@ commit it with that task. A new run resumes from the first task that is not `don
 | E73 Check tempo levels in Normal | done locally | base 807624f with E71–E72 | [E73 checks](#e73-checks) cover slow plateaus and consecutive fast sections at the end. |
 | E74 Preview the highest model match | done | base 41e569d | Compare all previews the leading score. [E74 checks](#e74-checks) explain the limits of this score on Yooh - RPG. |
 | E75–E79 Short tempo changes and local model match | done | base 39bd5ba | Normal fits short steps and a closing slowdown. Compare all shows agreement near changes. [Checks](#e75e79-checks) |
+| E80–E83 Slow sections and dense Beat model grids | done | base a99f662 | Normal checks the tempo on the section alone and verifies both joins. Compare all discounts extra Beat model lines. [Checks](#e80e83-checks) |
 
 Status values: `todo`, `in-progress`, `done`, `blocked`.
+
+## E80–E83 checks
+
+The whole-song estimate for Colorless was 284.009 BPM. The tracker's 1.6 period limit
+excluded 142 BPM. Widening it to 2.1 recovered the tempo but moved the first change to
+65,270 ms before edge alignment. Keep the whole-song limit. E80–E82 use
+`CoreTiming.RetrySlowSections` after the short-step pass on the analyzer path. Retry a weak
+interior section of at least 12 seconds with `RangeTiming.Analyze`. Accept a single half-
+or three-quarter tempo only when both halves fit better and the stronger grid changes
+sides at both joins. Half tempo also requires 80% beat support. Preserve any intervening
+step that matches the audio better and recheck the preceding join when possible.
+
+E83 enables `CoreTiming.PenalizeDenseModel`. Beat model can add one line per 32 predicted
+beats over Normal before losing up to nine extra percentage points from model match.
+Changes retains only the original nine-point adjustment. Both switches default to on.
+
+The installed Linux assemblies ran through `AutoTimeAsync` on the FLAC with playback
+stubbed. The original timing stayed untouched. With both switches off, Compare all picked
+Beat model at 73% with 93 lines. Normal scored 65% with six lines and plain F10 0.8886.
+Retry alone fixed the grid but still lost the ranking. With both enabled, Normal won at
+72% against 65% and matched all 820 beats within 10 ms. Changes was 40%. All three changes
+matched the manual project at 57,515, 131,697 and 169,725 ms with 220, 142 and 220 BPM.
+Start on bar moved the first line two beats to 895 ms. Disabling it gave 472 ms against
+473 ms in the project. The first grid extends backwards when scoring. Renaming the FLAC
+and running a fresh Normal detector reproduced the same grid without the project.
+
+Compared seven modes on 204 inputs. Among the six development cases only Colorless
+changed. RPG kept all 1,098 beats within 10 ms. On the 186 existing calibration entries
+the Normal grids held. The top choice changed on 13. Mean aligned F10 rose from 0.8612
+to 0.8683 with 11 improvements and two regressions. Plain F10 rose from 0.2138 to 0.2145
+with four improvements and eight regressions. Beat model won on 38 entries and beat
+Normal on 32 of those by aligned F10. The 12 additional single-tempo inputs kept the
+same choices and scores. This run included no new independent multi-BPM set.
+
+Core passed 60/60 and Editor passed 279/280 with the existing Linux file-lock failure.
+Disabling the retry and density adjustment broke their respective regression tests.
+Both local x64 builds reuse the E79 runtime. Verified archive contents and checksums.
+Windows execution, GUI layout and listening remain open.
 
 ## E75–E79 checks
 
@@ -239,6 +278,10 @@ Synthetic checks covered smooth drift, steady beats, fixed delay, phase jumps, o
 Linux App and eval built. Core passed 46/46. Editor passed 276/277 with the known file-lock failure.
 
 ## Last stop
+
+- 2026-12-17 · Codex on Linux, base a99f662. E80–E83 installed locally. Review high model matches
+  with weak reference grids, absolute offset and first-bar placement. Use fresh multi-BPM maps
+  before changing the ranking again.
 
 - 2026-12-17 · Codex on Linux, base 39bd5ba. E75–E79 installed locally. Check first-bar placement,
   same-tempo resets and absolute offset independently of model match. Review the changes display

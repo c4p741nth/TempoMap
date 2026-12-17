@@ -60,6 +60,10 @@ public sealed class CoreTiming : IDisposable
     public bool CorrectTempoLevels { get; set; } = true;
     /// <summary>Resolve short tempo steps between stable grids and at the end of the song.</summary>
     public bool RefineLocalSteps { get; set; } = true;
+    /// <summary>Recheck poorly supported sections on their own audio before accepting a slower grid.</summary>
+    public bool RetrySlowSections { get; set; } = true;
+    /// <summary>Discount extra red lines that let Beat model follow the peaks it is scored against.</summary>
+    public bool PenalizeDenseModel { get; set; } = true;
 
     private void Load(AudioContent audio)
     {
@@ -187,7 +191,7 @@ public sealed class CoreTiming : IDisposable
             }
         }
         var wobble = DrumWobble.Measure(audio.Mono, audio.Rate, beats);
-        return new(Restored(audio, lines, unmerged, lagMs, peaks), null, DetectionStatus(),
+        return new(Restored(audio, lines, unmerged, lagMs, peaks ?? []), null, DetectionStatus(),
             wobble is { SuggestsLiveDrums: true } ? new LiveDrumHint(wobble.MedianMs, wobble.Triples) : null, Note: barNote + EdgeNote(lagMs));
     }
 
@@ -252,7 +256,9 @@ public sealed class CoreTiming : IDisposable
                 alignedNormal = aligned;
             var local = GridAgreement.TransitionF10(reference, aligned, alignedNormal, end);
             double bias = mode == EditorViewModel.BeatModelMode ? BeatModelSelfBias : 0;
-            candidates.Add(new(mode, detection, Math.Max(0, score.AlignedF10 - bias),
+            double density = PenalizeDenseModel && mode == EditorViewModel.BeatModelMode
+                ? ModeCandidate.DensityPenalty(points.Count, alignedNormal.Length, score.PredictedBeats) : 0;
+            candidates.Add(new(mode, detection, Math.Max(0, score.AlignedF10 - bias - density),
                 local is { } value ? Math.Max(0, value - bias) : null));
         }
         return candidates.OrderByDescending(c => c.Agreement ?? -1).ToList();
@@ -293,10 +299,12 @@ public sealed class CoreTiming : IDisposable
         var points = lines.Select(s => Shifted(s, 0)).ToArray();
         if (RestorePreMerge && points.Length >= 2 && unmerged.Count > 0 && Heads(audio) is { } h)
             points = PreMergeLines.Restore(BeatGrid.Sort(points), BeatGrid.Sort(unmerged.Select(s => Shifted(s, 0))), audio.DurationMs, h.Beat, BeatModelTiming.Beats(h.Beat));
-        if (RefineLocalSteps && peaks is not null && points.Length >= 2)
+        if ((RefineLocalSteps || RetrySlowSections) && peaks is not null && points.Length >= 2)
         {
             var input = points.Select(p => new TimingSection(p.Time, p.Bpm)).ToArray();
-            var refined = LocalSteps.Refine(input, envelope, peaks, audio.DurationMs, lagMs);
+            var refined = RefineLocalSteps ? LocalSteps.Refine(input, envelope, peaks, audio.DurationMs, lagMs) : input;
+            if (RetrySlowSections)
+                refined = SectionRetry.Refine(refined, envelope, peaks, audio.DurationMs);
             if (!ReferenceEquals(input, refined))
                 return refined.Select(s => Shifted(s, lagMs)).ToList();
         }

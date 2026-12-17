@@ -7,6 +7,16 @@ public class GridAgreementTests
     private static readonly TimingPoint[] TwoSections = [new(100, 500), new(5100, 400)];
 
     [Fact]
+    public void ExtraBeatModelLinesNeedEvidenceBeforeOvertakingASimplerGrid()
+    {
+        Assert.Equal(0, ModeCandidate.DensityPenalty(60, 0, 320));
+        Assert.Equal(0, ModeCandidate.DensityPenalty(60, 5, 0));
+        Assert.Equal(0, ModeCandidate.DensityPenalty(15, 5, 320));
+        Assert.Equal(0.05, ModeCandidate.DensityPenalty(31, 5, 320), 9);
+        Assert.Equal(0.09, ModeCandidate.DensityPenalty(100, 5, 320), 9);
+    }
+
+    [Fact]
     public void TransitionScoreExposesShortErrorsEvenWhenTheOverallMatchIsHigh()
     {
         TimingPoint[] timing = [new(0, 500), new(50000, 400), new(52000, 500)];
