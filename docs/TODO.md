@@ -64,8 +64,10 @@ Nothing open. T1-T6 done, parity 45/45 (rechecked 2026-10-18).
 - [ ] Click through Compare all in the window and listen to a chosen drift row on a live song.
 - [x] Later red lines one beat off the map's: 68 → 54 of 281 (E64, `timing-eval sections-on-bar`).
 - [ ] Lines 2-4 beats off the map's change (101 of 284) and changes with no line near (most on E/F maps).
-- [ ] Aligned F10's median shift is unstable when a grid is at half the map's tempo (E65, Lorna Shore 0.607 → 0.004 from a 16 s patch); fix the metric before choosing patches by it. Rounding to osu! precision alone moves Normal's set means by -0.008 to +0.017 (E66).
-- [ ] Automatic choice from the list fails the ship rule only on B tune (0.977 → 0.927); a guard for single-tempo songs would be needed first.
+- [x] Aligned F10's shift is stable on half-tempo and skewed grids (E67; earlier numbers are not comparable).
+- [ ] E65 (restore pre-merge lines) passes the ship rule on the E67 metric but gains at most 0.007 a set: product or not.
+- [ ] FLAC does not open on Linux (BASS error 41); File → Convert audio to Ogg is the workaround.
+- [ ] Automatic choice from the list fails the ship rule only on B tune (0.977 → 0.949 on the E67 metric); a guard for single-tempo songs would be needed first.
 
 ## Phase 2 multi-BPM (`PHASE2-STATUS.md`)
 

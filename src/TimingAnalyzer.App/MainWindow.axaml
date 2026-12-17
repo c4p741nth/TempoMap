@@ -334,7 +334,7 @@
                 </StackPanel>
                 <ComboBox x:Name="ModeCandidatesBox" MinWidth="230" ItemsSource="{Binding ModeCandidates}" SelectedItem="{Binding SelectedModeCandidate, Mode=TwoWay}"
                           IsVisible="{Binding HasModeCandidates}" AutomationProperties.Name="Compared Auto-time modes"
-                          ToolTip.Tip="Compare all: every Auto-time mode on this song, best first. % = how well the mode's beats agree with the beat model's beats within 10 ms (a constant offset does not count), an estimate without a map: on 163 ranked maps it followed the real score with correlation 0.94. Beat model's % is lowered by 9 points, what it reads high on average, as its lines are built from those beats. Choose a row to see its red lines; Apply uses them." />
+                          ToolTip.Tip="Compare all: every Auto-time mode on this song, best first. % = how well the mode's beats agree with the beat model's beats within 10 ms (a constant offset does not count), an estimate without a map: on 163 ranked maps it followed the real score with correlation 0.97. Beat model's % is lowered by 9 points, what it reads high on average, as its lines are built from those beats. Choose a row to see its red lines; Apply uses them." />
             </WrapPanel>
             </Border>
             <!-- Shift: fine-tune red lines by a fraction of their beat or by milliseconds, and their BPM by a step. -->

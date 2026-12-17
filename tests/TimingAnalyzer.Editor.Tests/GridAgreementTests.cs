@@ -36,6 +36,25 @@ public class GridAgreementTests
     }
 
     [Fact]
+    public void TheShiftIsTheOneMostBeatsAgreeOnEvenAtHalfTheTempo()
+    {
+        // A grid at half the map's tempo, 3 ms late: half the map's beats are on it, half sit half a beat away. The median
+        // of the signed errors fell between the two groups (-247 ms here) and matched nothing (Lorna Shore 0.607 -> 0.004 in
+        // docs/PHASE1-STATUS.md E65); the shift most beats agree on keeps the half that is on the grid.
+        TimingPoint[] map = [new(0, 500)];
+        TimingPoint[] half = [new(3, 1000)];
+        var score = GridAgreement.Score(map, half, 20000); // 40 map beats, 20 of them on the grid.
+        Assert.Equal(3, score.ShiftMs, 9);
+        Assert.Equal(2 * 0.5 * 1 / 1.5, score.AlignedF10, 9); // recall 0.5, precision 1
+
+        // The last 16 of 40 beats 14 ms early: the median (0) leaves them out, the middle of the group (-7) takes every beat.
+        TimingPoint[] skewed = [new(0, 500), new(11986, 500)];
+        var both = GridAgreement.Score(map, skewed, 20000);
+        Assert.Equal(-7, both.ShiftMs, 9);
+        Assert.Equal(1, both.AlignedF10, 9);
+    }
+
+    [Fact]
     public void HalfAndDoubleTempoAreToldApart()
     {
         TimingPoint[] reference = [new(0, 500)];

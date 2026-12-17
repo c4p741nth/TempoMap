@@ -18,7 +18,7 @@ Only offset is fitted. Clear the BPM box to detect BPM automatically again.
 **Compare all** (the default mode) runs every mode and lists them beside **Apply**: mode, red lines and a % for how
 well its beats agree with the beat model's beats, best first. Normal's answer is shown first, so Apply without a
 choice gives Normal's lines; choose another row to see and apply that mode's lines. The % is an estimate without a
-map (on 163 ranked maps it followed the real score with correlation 0.94), not a guarantee. Choose **Normal** in
+map (on 163 ranked maps it followed the real score with correlation 0.97), not a guarantee. Choose **Normal** in
 the mode box for the faster single answer.
 
 Use **Normal** for steady or multi-BPM songs. **Drift** modes suit recordings whose tempo moves gradually:

@@ -30,7 +30,7 @@ public static class GridAgreement
         var errors = refBeats.Select(t => Nearest(preds, t, 1)).Order().ToArray();
         double Share(IEnumerable<double> values, double limit, int count) => count == 0 ? 0 : values.Count(e => e <= limit) / (double)count;
         // Offset conventions differ between maps (and decoders); the shape score removes one constant shift.
-        double shift = Percentile(refBeats.Select(t => NearestSigned(preds, t, 1)).Order().ToArray(), 0.5);
+        double shift = AgreedShift(refBeats.Select(t => NearestSigned(preds, t, 1)).Order().ToArray(), 10);
         var aligned = preds.Select(p => p with { Time = p.Time - shift }).ToArray();
         double alignedRecall = Share(refBeats.Select(t => Nearest(aligned, t, 1)), 10, refBeats.Count);
         double alignedPrecision = Share(Beats(aligned, start, endMs).Select(t => Nearest(refs, t, 1)), 10, predBeats.Count);
@@ -80,6 +80,27 @@ public static class GridAgreement
             double prevStep = reds[s - 1].BeatLength / division;
             double last = reds[s - 1].Time + (Math.Ceiling((t0 - reds[s - 1].Time) / prevStep) - 1) * prevStep;
             if (Math.Abs(last - time) < Math.Abs(best)) best = last - time;
+        }
+        return best;
+    }
+
+    /// <summary>
+    /// The shift that puts the most errors within <paramref name="window"/> ms: the middle of the largest group that
+    /// fits in twice the window (so the window covers it from either end), the smallest such shift on a tie (offset conventions differ by tens of ms, not by half a
+    /// beat; at half tempo either half gives the same score). The plain median of all errors falls between
+    /// two groups when a grid is at half the map's tempo (half the beats on it, half a beat off) and matches neither
+    /// (docs/PHASE1-STATUS.md E67).
+    /// </summary>
+    private static double AgreedShift(double[] sorted, double window)
+    {
+        if (sorted.Length == 0) return double.NaN;
+        double best = 0;
+        int bestCount = 0;
+        for (int i = 0, j = 0; i < sorted.Length; i++)
+        {
+            while (j < sorted.Length && sorted[j] - sorted[i] <= 2 * window) j++;
+            double centre = (sorted[i] + sorted[j - 1]) / 2;
+            if (j - i > bestCount || (j - i == bestCount && Math.Abs(centre) < Math.Abs(best))) { bestCount = j - i; best = centre; }
         }
         return best;
     }
