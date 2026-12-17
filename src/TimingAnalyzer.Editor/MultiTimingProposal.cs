@@ -16,7 +16,8 @@ public sealed record ModeCandidate(string Mode, MultiTimingDetection Detection, 
     public static string Percent(double? agreement) => agreement is { } a ? (a * 100).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " %" : "no estimate";
     /// <summary>The list row: mode, red lines, agreement with the beat model.</summary>
     public override string ToString() => Mode + " · " + Detection.Sections.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) +
-        (Detection.Sections.Count == 1 ? " line · " : " lines · ") + Percent(Agreement);
+        (Detection.Sections.Count == 1 ? " line · " : " lines · ") +
+        (Agreement.HasValue ? "model match " : "") + Percent(Agreement);
 }
 
 /// <summary>The drums wobble enough from beat to beat to suggest drift mode's red line on every beat (Core DrumWobble).</summary>

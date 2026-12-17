@@ -184,7 +184,7 @@ public class MultiTimingTests
     }
 
     [Fact]
-    public async Task CompareAllListsEveryModeShowsNormalFirstAndSwitchesOnChoice()
+    public async Task CompareAllPreviewsTheHighestAgreementAndStillAllowsManualChoice()
     {
         var vm = await Loaded(new TimingPoint(0, 500));
         Assert.Equal(EditorViewModel.CompareMode, vm.SelectedAutoMode); // the default
@@ -196,24 +196,20 @@ public class MultiTimingTests
         var drift = new ModeCandidate("Drift 4 beats", new MultiTimingDetection([new TimingPoint(351, 375), new TimingPoint(1851, 376), new TimingPoint(3355, 377)]), 0.91);
         Task<IReadOnlyList<ModeCandidate>> Compare(AudioContent a) { calls.Add("compare"); return Task.FromResult<IReadOnlyList<ModeCandidate>>([drift, normal]); }
 
-        // Normal's answer is the proposal, as Normal mode would give it; the list keeps every mode, best estimate first.
+        // The highest score drives the preview. Nothing is applied until confirmation.
         await vm.AutoTimeAsync(Single, Multi, Drift, null, Compare);
         Assert.Equal(["compare"], calls);
         Assert.Equal([drift, normal], vm.ModeCandidates);
-        Assert.Same(normal, vm.SelectedModeCandidate);
-        Assert.True(vm.HasSingleProposal);
-        Assert.Equal("351", vm.ProposalOffsetText);
-        Assert.StartsWith("Compare all: showing Normal (80 %); highest agreement with the beat model: Drift 4 beats 91 %, Normal 80 %.", vm.Status, StringComparison.Ordinal);
-        Assert.Equal("Drift 4 beats · 3 lines · 91 %", drift.ToString());
-
-        // Choosing a row shows its red lines (nothing is applied), and Apply uses them.
-        vm.SelectedModeCandidate = drift;
+        Assert.Same(drift, vm.SelectedModeCandidate);
+        Assert.Contains("Drift 4 beats (91 %)", vm.Status);
+        Assert.Equal("Drift 4 beats · 3 lines · model match 91 %", drift.ToString());
         Assert.False(vm.HasSingleProposal);
         Assert.Equal(3, vm.MultiProposal!.Sections.Count);
         Assert.Contains("one red line every 4 beats", vm.Status);
         Assert.Equal(new TimingPoint(0, 500), Assert.Single(vm.Edits.RedLines));
         vm.SelectedModeCandidate = normal;
         Assert.True(vm.HasSingleProposal);
+        Assert.Equal("351", vm.ProposalOffsetText);
         vm.SelectedModeCandidate = drift;
         vm.ApplyMultiProposal(true);
         Assert.Equal([351, 1851, 3355], vm.Edits.RedLines.Select(p => p.Time));
@@ -228,6 +224,25 @@ public class MultiTimingTests
         vm.SelectedAutoMode = EditorViewModel.CompareMode;
         await vm.AutoTimeAsync(Single, Multi, Drift);
         Assert.Equal(["compare", "multi", "multi"], calls);
+    }
+
+    [Fact]
+    public async Task CompareAllUsesUnroundedScoresAndFallsBackToNormalWhenNoScoresAreAvailable()
+    {
+        var vm = await Loaded(new TimingPoint(0, 500));
+        var normal = new ModeCandidate(EditorViewModel.NormalMode, new MultiTimingDetection([new TimingPoint(0, 500)]), 0.901);
+        var model = new ModeCandidate(EditorViewModel.BeatModelMode, Mambo(), 0.904);
+        await vm.CompareModesAsync(_ => Task.FromResult<IReadOnlyList<ModeCandidate>>([normal, model]));
+        Assert.Same(model, vm.SelectedModeCandidate);
+        Assert.Equal(MultiTimingProposal.FromDetection(model.Detection).Sections, vm.MultiProposal!.Sections);
+
+        await vm.CompareModesAsync(_ => Task.FromResult<IReadOnlyList<ModeCandidate>>([model with { Agreement = normal.Agreement }, normal]));
+        Assert.Same(normal, vm.SelectedModeCandidate);
+
+        var unknown = normal with { Agreement = null };
+        await vm.CompareModesAsync(_ => Task.FromResult<IReadOnlyList<ModeCandidate>>([model with { Agreement = null }, unknown]));
+        Assert.Same(unknown, vm.SelectedModeCandidate);
+        Assert.True(vm.HasSingleProposal);
     }
 
     [Fact]
@@ -250,7 +265,7 @@ public class MultiTimingTests
         Assert.Equal("", vm.LockedBpmText);
 
         // Finding 4: when Normal found nothing, the row shown first is shown as choosing it would show it (Drift 1's bars).
-        var drift1 = new ModeCandidate("Drift 1 beat", new MultiTimingDetection([new TimingPoint(0, 500), new TimingPoint(500, 501), new TimingPoint(1001, 502)]), 0.7);
+        var drift1 = new ModeCandidate("Drift 1 beat", new MultiTimingDetection([new TimingPoint(0, 500), new TimingPoint(500, 501), new TimingPoint(1001, 502)]), 0.9);
         calls.Add([drift1, drift]);
         await vm.AutoTimeAsync(Single, Multi, Drift, null, _ => Task.FromResult(calls[^1]));
         Assert.Same(drift1, vm.SelectedModeCandidate);

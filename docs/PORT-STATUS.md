@@ -28,6 +28,10 @@ Status values: `todo`, `in-progress`, `done`, `blocked`.
 
 ## Last stop
 
+- 2026-12-17 · Codex · E74 on base 41e569d. Compare all previews the highest model match.
+  Core passed 53/53. The detector and parity fixtures are unchanged.
+  See [E74 checks](PHASE1-STATUS.md#e74-checks).
+
 - 2026-12-17 · Codex · E73 on base 807624f with E71–E72. Normal checks tempo levels on slow
   plateaus and fast endings. Core passed 53/53. CLI and parity fixtures unchanged.
   See [E73 checks](PHASE1-STATUS.md#e73-checks).

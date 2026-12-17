@@ -92,8 +92,28 @@ commit it with that task. A new run resumes from the first task that is not `don
 | E71 Beat-guided tempo ramps | done locally | base 807624f | Normal checks both steady tempos against the beat model and searches for a gradual transition. See [E71 checks](#e71-checks). |
 | E72 Two tempo ramps with a short ending | done locally | base 807624f with E71 | Normal can recover a second ramp after a steady middle section. See [E72 checks](#e72-checks). |
 | E73 Check tempo levels in Normal | done locally | base 807624f with E71–E72 | [E73 checks](#e73-checks) cover slow plateaus and consecutive fast sections at the end. |
+| E74 Preview the highest model match | done | base 41e569d | Compare all previews the leading score. [E74 checks](#e74-checks) explain the limits of this score on Yooh - RPG. |
 
 Status values: `todo`, `in-progress`, `done`, `blocked`.
+
+## E74 checks
+
+Compare all previews the highest unrounded agreement with the beat model. Normal wins ties
+for first and is preferred when no scores are available. Manual selection and confirmation
+still control Apply. The row now labels the estimate as model match. The estimate allows one
+constant shift and measures whole-song beat agreement. It does not compare red line positions
+against a map.
+
+The Linux build previewed Drift 1 beat (88%) over Normal (87%) on Theory. Yooh - RPG still
+selected Normal (95%). All four local sets use the same audio and have 32 red lines. Normal
+returned 16, including 220 BPM where the maps use 110, and missed the closing slowdown.
+On the three sets sharing the same timing, F10 against the map was 0.3269, rising to 0.8933
+after compensating for a 13.16 ms shift. Every mode's grid matched E73 on all four sets.
+
+The new selection checks failed on E73 and passed after the fix. Core passed 53/53 and
+Editor passed 277/278 with the known Linux file-lock failure. Both x64 packages use the E73
+runtime and fresh application assemblies. Verified the Linux preview through AutoTimeAsync.
+Windows execution and GUI click-through remain unchecked.
 
 ## E73 checks
 
@@ -179,6 +199,9 @@ Synthetic checks covered smooth drift, steady beats, fixed delay, phase jumps, o
 Linux App and eval built. Core passed 46/46. Editor passed 276/277 with the known file-lock failure.
 
 ## Last stop
+
+- 2026-12-17 · Codex on Linux, base 41e569d. E74 installed locally. Investigate short steps,
+  half-time sections and the closing slowdown in RPG independently of mode ranking.
 
 - 2026-12-17 · Codex on Linux, base 807624f. E73 installed locally. Check the timing of V-shaped
   ramps and short intros against more hand-timed songs. Investigate missed changes in single-line

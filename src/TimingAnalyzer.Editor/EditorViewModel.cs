@@ -113,7 +113,7 @@ public sealed partial class EditorViewModel : ObservableObject, IDisposable
     /// <summary>Beats per red line offered as drift modes.</summary>
     public static IReadOnlyList<int> DriftBeatChoices { get; } = [1, 4, 8, 16, 32];
     public static string DriftMode(int beats) => beats == 1 ? "Drift 1 beat" : "Drift " + beats.ToString(Invariant) + " beats";
-    /// <summary>Every mode at once, listed with how well each agrees with the beat model (<see cref="ModeCandidates"/>); Normal's answer is shown first.</summary>
+    /// <summary>Compare every mode and preview the one with the highest beat model agreement.</summary>
     public const string CompareMode = "Compare all";
     public const string NormalMode = "Normal";
     public const string BeatModelMode = "Beat model";
@@ -263,10 +263,11 @@ public sealed partial class EditorViewModel : ObservableObject, IDisposable
         : greenSelection.Length > 0
         ? Count(selection.Length, "red line") + ", " + Count(greenSelection.Length, "green line")
         : selection.Length switch
-    {
-        0 => "No red line selected", 1 => "1 red line selected",
-        var n => n.ToString(Invariant) + " red lines selected"
-    };
+        {
+            0 => "No red line selected",
+            1 => "1 red line selected",
+            var n => n.ToString(Invariant) + " red lines selected"
+        };
     public IReadOnlyList<SnapOption> SnapOptions { get; } = BeatSnap.Divisors.Select(d => new SnapOption(d)).ToArray();
     public SnapOption SelectedSnap
     {
@@ -296,12 +297,32 @@ public sealed partial class EditorViewModel : ObservableObject, IDisposable
     /// <summary>The settings to remember (the window adds its size).</summary>
     public EditorSettings CaptureSettings(EditorSettings? window = null) => (window ?? new EditorSettings()) with
     {
-        MusicVolumePercent = MusicVolumePercent, ClickVolumePercent = ClickVolumePercent, ClickEnabled = ClickEnabled,
-        FollowPlayhead = FollowPlayhead, Speed = SelectedSpeed, SnapDivisor = SnapDivisor, AutoMode = SelectedAutoMode,
-        TableTab = TableTab, ShiftBeatDivisor = SelectedShiftBeatStep.Divisor, ShiftMs = SelectedShiftMsStep,
-        BpmStep = SelectedBpmStep, AlignToEdge = AlignToEdge, StartOnBar = StartOnBar, Theme = SelectedTheme, AutoNormalizeSv = AutoNormalizeSv, OsuCopyShiftMs = OsuCopyShiftMs, CopyProfiles = copyProfiles.ToArray(),
-        WaveformLayer = WaveformLayer, ShowOnsets = ShowOnsets, ShowSv = ShowSv, ShowKiai = ShowKiai, MeasureView = MeasureView, GhostProposal = GhostProposal,
-        LoopEnabled = LoopEnabled, PreRollBeats = PreRollBeats, ComparisonSpeed = ComparisonSpeed,
+        MusicVolumePercent = MusicVolumePercent,
+        ClickVolumePercent = ClickVolumePercent,
+        ClickEnabled = ClickEnabled,
+        FollowPlayhead = FollowPlayhead,
+        Speed = SelectedSpeed,
+        SnapDivisor = SnapDivisor,
+        AutoMode = SelectedAutoMode,
+        TableTab = TableTab,
+        ShiftBeatDivisor = SelectedShiftBeatStep.Divisor,
+        ShiftMs = SelectedShiftMsStep,
+        BpmStep = SelectedBpmStep,
+        AlignToEdge = AlignToEdge,
+        StartOnBar = StartOnBar,
+        Theme = SelectedTheme,
+        AutoNormalizeSv = AutoNormalizeSv,
+        OsuCopyShiftMs = OsuCopyShiftMs,
+        CopyProfiles = copyProfiles.ToArray(),
+        WaveformLayer = WaveformLayer,
+        ShowOnsets = ShowOnsets,
+        ShowSv = ShowSv,
+        ShowKiai = ShowKiai,
+        MeasureView = MeasureView,
+        GhostProposal = GhostProposal,
+        LoopEnabled = LoopEnabled,
+        PreRollBeats = PreRollBeats,
+        ComparisonSpeed = ComparisonSpeed,
     };
     /// <summary>Applies remembered settings through the same setters as the window, so out-of-range values are ignored.</summary>
     public void ApplySettings(EditorSettings s)
@@ -1318,23 +1339,21 @@ public sealed partial class EditorViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// Compare all: every Auto-time mode on the song, listed with how well its beats agree with the beat model's (an estimate
-    /// known without a map; docs/PHASE1-STATUS.md E62). Normal's answer is the proposal at first, so Apply without a choice
-    /// gives what Normal gives; another mode is a choice in the list.
+    /// Rank by the unrounded estimate. Prefer Normal on a tie or when the model is unavailable.
     /// </summary>
     public async Task CompareModesAsync(Func<AudioContent, Task<IReadOnlyList<ModeCandidate>>> compare)
     {
         IReadOnlyList<ModeCandidate> found = [];
+        ModeCandidate? best = null;
         await AnalyzeLinesAsync(async audio =>
         {
             found = await compare(audio);
-            return (found.FirstOrDefault(c => c.Mode == NormalMode) ?? found.FirstOrDefault())?.Detection ?? new MultiTimingDetection([], "no mode found a timing");
+            best = found.MaxBy(c => (c.Agreement, c.Mode == NormalMode));
+            return best?.Detection ?? new MultiTimingDetection([], "no mode found a timing");
         }, "Comparing every Auto-time mode...", null, oneLineAsSingle: true);
-        if (found.Count == 0 || !HasProposal) return;
+        if (best is null || !HasProposal) return;
         ModeCandidates = found;
-        selectedModeCandidate = found.FirstOrDefault(c => c.Mode == NormalMode) ?? found[0];
-        OnPropertyChanged(nameof(SelectedModeCandidate));
-        ShowCandidate(selectedModeCandidate); // the row shown first looks as it will when chosen again
+        SelectedModeCandidate = best;
     }
 
     private void ShowCandidate(ModeCandidate candidate)
@@ -1424,7 +1443,9 @@ public sealed partial class EditorViewModel : ObservableObject, IDisposable
         return lines.Select(line => (current.LastOrDefault(p => p.SerializedTime <= line.Time) ?? current.FirstOrDefault()) is { } source
             ? line with
             {
-                SampleSet = source.SampleSet, SampleIndex = source.SampleIndex, Volume = source.Volume,
+                SampleSet = source.SampleSet,
+                SampleIndex = source.SampleIndex,
+                Volume = source.Volume,
                 Effects = (line.Effects & ~TimingPoint.Kiai) | (source.Effects & TimingPoint.Kiai)
             }
             : line).ToArray();

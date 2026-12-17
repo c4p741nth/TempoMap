@@ -15,11 +15,14 @@ Applying a proposal asks before replacing red lines; green points are retained.
 Typing a BPM locks it, including when you type over a previous result and run Auto-time again.
 Only offset is fitted. Clear the BPM box to detect BPM automatically again.
 
-**Compare all** (the default mode) runs every mode and lists them beside **Apply**: mode, red lines and a % for how
-well its beats agree with the beat model's beats, best first. Normal's answer is shown first, so Apply without a
-choice gives Normal's lines; choose another row to see and apply that mode's lines. The % is an estimate without a
-map (on 163 ranked maps it followed the real score with correlation 0.97), not a guarantee. Choose **Normal** in
-the mode box for the faster single answer.
+**Compare all** (the default) previews the highest **model match** score. Normal wins a tie for
+first place and is the fallback when scores are unavailable. Choose another row beside **Apply**
+to preview it. Your timing stays unchanged until you confirm Apply.
+
+The percentage measures how closely beats across the song match the model within 10 ms after
+allowing one constant time shift. Short tempo changes and the exact placement of red lines can
+differ from an osu! map even with a high score. Beat model loses nine percentage points because
+it uses the same beats for detection and scoring. Choose **Normal** for a faster single answer.
 
 Use **Normal** for steady or multi-BPM songs. **Drift** modes suit recordings whose tempo moves gradually:
 they fit a continuous grid with red lines at the chosen beat interval. Review the waveform and listen before applying.
