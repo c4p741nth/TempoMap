@@ -334,7 +334,7 @@
                 </StackPanel>
                 <ComboBox x:Name="ModeCandidatesBox" MinWidth="230" ItemsSource="{Binding ModeCandidates}" SelectedItem="{Binding SelectedModeCandidate, Mode=TwoWay}"
                           IsVisible="{Binding HasModeCandidates}" AutomationProperties.Name="Compared Auto-time modes"
-                          ToolTip.Tip="Model match estimates how closely beats across the song agree with the beat model within 10 ms after one constant time shift. Short tempo changes and red line positions may differ from an osu! map. Beat model loses 9 percentage points because it uses the same beats for detection and scoring. Apply uses the selected row." />
+                          ToolTip.Tip="Model match ranks modes by agreement with the beat model across the song within 10 ms after one constant shift. Changes checks only the four beats on each side of Normal's tempo changes. Both estimates can differ from an osu! map. Beat model loses 9 percentage points for using the same beats for detection and scoring. Apply uses the selected row." />
             </WrapPanel>
             </Border>
             <!-- Shift: fine-tune red lines by a fraction of their beat or by milliseconds, and their BPM by a step. -->

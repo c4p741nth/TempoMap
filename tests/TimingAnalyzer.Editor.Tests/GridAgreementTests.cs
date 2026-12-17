@@ -7,6 +7,21 @@ public class GridAgreementTests
     private static readonly TimingPoint[] TwoSections = [new(100, 500), new(5100, 400)];
 
     [Fact]
+    public void TransitionScoreExposesShortErrorsEvenWhenTheOverallMatchIsHigh()
+    {
+        TimingPoint[] timing = [new(0, 500), new(50000, 400), new(52000, 500)];
+        TimingPoint[] flat = [new(0, 500)];
+        Assert.True(GridAgreement.Score(timing, flat, 100000).AlignedF10 > 0.95);
+        Assert.Equal(1, GridAgreement.TransitionF10(timing, timing, timing, 100000));
+        // The two overlapping windows cover 13 reference beats and 12 proposed beats. Nine match.
+        Assert.Equal(18.0 / 25, GridAgreement.TransitionF10(timing, flat, timing, 100000)!.Value, 9);
+        Assert.Null(GridAgreement.TransitionF10(timing, flat, flat, 100000));
+        Assert.Null(GridAgreement.TransitionF10(timing, flat, timing, 49000));
+        var row = new ModeCandidate("Normal", new MultiTimingDetection(timing), 0.98, 0.72);
+        Assert.Contains("model match 98 % · changes 72 %", row.ToString());
+    }
+
+    [Fact]
     public void ATimingAgainstItselfIsPerfect()
     {
         var score = GridAgreement.Score(TwoSections, TwoSections, 20000);

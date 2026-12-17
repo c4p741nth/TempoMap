@@ -60,7 +60,8 @@ Nothing open. T1-T6 done, parity 45/45 (rechecked 2026-10-18).
 ## Compare all and line placement (2026-12-17, E62-E63 in `PHASE1-STATUS.md`)
 
 - [x] Compare all lists every mode and previews the highest model match before Apply (E74).
-- [ ] Check Yooh - RPG's short tempo changes, 110 BPM section and closing slowdown against map timing.
+- [x] Check Yooh - RPG's short steps, 110 BPM section and closing slowdown. Compare all shows agreement near tempo changes (E75–E79).
+- [ ] Check the first bar and same-tempo measure resets separately from beat accuracy. Listen across the short steps on other songs.
 - [x] Runs on Linux (`tools/run-linux.sh`).
 - [ ] Click through Compare all in the window and listen to a chosen drift row on a live song.
 - [x] Later red lines one beat off the map's: 68 → 54 of 281 (E64, `timing-eval sections-on-bar`).

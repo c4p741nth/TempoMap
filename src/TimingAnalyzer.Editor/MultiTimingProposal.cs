@@ -11,13 +11,14 @@ public sealed record MultiTimingDetection(IReadOnlyList<TimingPoint> Sections, s
     LiveDrumHint? LiveDrums = null, bool BeatModelUsed = false, string? Note = null);
 
 /// <summary>One Auto-time mode's answer and how well its beats agree with the beat model's (0-1; null without the model).</summary>
-public sealed record ModeCandidate(string Mode, MultiTimingDetection Detection, double? Agreement)
+public sealed record ModeCandidate(string Mode, MultiTimingDetection Detection, double? Agreement, double? TransitionAgreement = null)
 {
     public static string Percent(double? agreement) => agreement is { } a ? (a * 100).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " %" : "no estimate";
     /// <summary>The list row: mode, red lines, agreement with the beat model.</summary>
     public override string ToString() => Mode + " · " + Detection.Sections.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) +
         (Detection.Sections.Count == 1 ? " line · " : " lines · ") +
-        (Agreement.HasValue ? "model match " : "") + Percent(Agreement);
+        (Agreement.HasValue ? "model match " : "") + Percent(Agreement) +
+        (TransitionAgreement.HasValue ? " · changes " + Percent(TransitionAgreement) : "");
 }
 
 /// <summary>The drums wobble enough from beat to beat to suggest drift mode's red line on every beat (Core DrumWobble).</summary>

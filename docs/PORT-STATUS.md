@@ -28,6 +28,10 @@ Status values: `todo`, `in-progress`, `done`, `blocked`.
 
 ## Last stop
 
+- 2026-12-17 · Codex · E75–E79 on base 39bd5ba. Normal fits short tempo changes after
+  multi-BPM detection. Compare all shows local agreement. Core passed 57/57. CLI, reference and
+  parity fixtures unchanged. See [E75–E79 checks](PHASE1-STATUS.md#e75e79-checks).
+
 - 2026-12-17 · Codex · E74 on base 41e569d. Compare all previews the highest model match.
   Core passed 53/53. The detector and parity fixtures are unchanged.
   See [E74 checks](PHASE1-STATUS.md#e74-checks).

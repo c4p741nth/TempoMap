@@ -58,6 +58,8 @@ public sealed class CoreTiming : IDisposable
     public bool RefineRampEnding { get; set; } = true;
     /// <summary>Verify suspicious pulse subdivisions in slow plateaus and fast endings.</summary>
     public bool CorrectTempoLevels { get; set; } = true;
+    /// <summary>Resolve short tempo steps between stable grids and at the end of the song.</summary>
+    public bool RefineLocalSteps { get; set; } = true;
 
     private void Load(AudioContent audio)
     {
@@ -185,7 +187,7 @@ public sealed class CoreTiming : IDisposable
             }
         }
         var wobble = DrumWobble.Measure(audio.Mono, audio.Rate, beats);
-        return new(Restored(audio, lines, unmerged, lagMs), null, DetectionStatus(),
+        return new(Restored(audio, lines, unmerged, lagMs, peaks), null, DetectionStatus(),
             wobble is { SuggestsLiveDrums: true } ? new LiveDrumHint(wobble.MedianMs, wobble.Triples) : null, Note: barNote + EdgeNote(lagMs));
     }
 
@@ -209,9 +211,11 @@ public sealed class CoreTiming : IDisposable
         if (lines.Count == 0 || Heads(audio) is not { } h) return null;
         var peaks = BeatModelTiming.Beats(h.Beat);
         if (peaks.Length < 8) return null;
-        var reference = peaks.Zip(peaks.Skip(1), (a, b) => new TimingPoint(a, b - a)).ToList();
-        return GridAgreement.Score(reference, lines, peaks[^1] + 1).AlignedF10; // the last peak counts too
+        return GridAgreement.Score(ModelReference(peaks), lines, peaks[^1] + 1).AlignedF10; // the last peak counts too
     }
+
+    private static TimingPoint[] ModelReference(double[] peaks) =>
+        peaks.Zip(peaks.Skip(1), (a, b) => new TimingPoint(a, b - a)).ToArray();
 
     /// <summary>
     /// Beat model mode's lines are built from the same peaks <see cref="ModelAgreement"/> compares with, so its agreement
@@ -223,14 +227,35 @@ public sealed class CoreTiming : IDisposable
     /// <see cref="BeatModelSelfBias"/>), best first.</summary>
     public IReadOnlyList<ModeCandidate> CompareModes(AudioContent audio, IReadOnlyList<int> driftBeats)
     {
-        var modes = new List<(string Mode, MultiTimingDetection Detection)> { (EditorViewModel.NormalMode, DetectMulti(audio)) };
+        var normal = DetectWithBeats(audio, out _, out var peaks);
+        var modes = new List<(string Mode, MultiTimingDetection Detection)> { (EditorViewModel.NormalMode, normal) };
         if (Heads(audio) is not null) modes.Add((EditorViewModel.BeatModelMode, DetectBeatModel(audio)));
         foreach (int beats in driftBeats) modes.Add((EditorViewModel.DriftMode(beats), DetectDrift(audio, beats)));
-        // Scored at osu! precision, as Apply will write the lines.
-        return modes.Where(m => m.Detection.Sections.Count > 0 && m.Detection.Error is null)
-            .Select(m => new ModeCandidate(m.Mode, m.Detection, ModelAgreement(audio, MultiTimingProposal.FromDetection(m.Detection).Sections) is { } a
-                ? Math.Max(0, a - (m.Mode == EditorViewModel.BeatModelMode ? BeatModelSelfBias : 0)) : null))
-            .OrderByDescending(c => c.Agreement ?? -1).ToList();
+        var reference = peaks is { Length: >= 8 } ? ModelReference(peaks) : [];
+        var candidates = new List<ModeCandidate>();
+        TimingPoint[] alignedNormal = [];
+        foreach (var (mode, detection) in modes)
+        {
+            if (detection.Sections.Count == 0 || detection.Error is not null)
+                continue;
+            if (reference.Length == 0)
+            {
+                candidates.Add(new(mode, detection, null));
+                continue;
+            }
+            // Use Apply precision and one whole-song shift per mode, with Normal's windows shared by all modes.
+            double end = peaks![^1] + 1;
+            var points = MultiTimingProposal.FromDetection(detection).Sections;
+            var score = GridAgreement.Score(reference, points, end);
+            var aligned = points.Select(p => p with { Time = p.Time - score.ShiftMs }).ToArray();
+            if (mode == EditorViewModel.NormalMode)
+                alignedNormal = aligned;
+            var local = GridAgreement.TransitionF10(reference, aligned, alignedNormal, end);
+            double bias = mode == EditorViewModel.BeatModelMode ? BeatModelSelfBias : 0;
+            candidates.Add(new(mode, detection, Math.Max(0, score.AlignedF10 - bias),
+                local is { } value ? Math.Max(0, value - bias) : null));
+        }
+        return candidates.OrderByDescending(c => c.Agreement ?? -1).ToList();
     }
 
     public IReadOnlyList<BpmCandidate> Candidates(AudioContent audio)
@@ -262,11 +287,19 @@ public sealed class CoreTiming : IDisposable
         return beatModel;
     }
     /// <summary>Normal's red lines with the edge lag, after <see cref="RestorePreMerge"/> on multi-line answers.</summary>
-    private List<TimingPoint> Restored(AudioContent audio, IReadOnlyList<TimingSection> lines, IReadOnlyList<TimingSection> unmerged, double lagMs)
+    private List<TimingPoint> Restored(AudioContent audio, IReadOnlyList<TimingSection> lines, IReadOnlyList<TimingSection> unmerged,
+        double lagMs, double[]? peaks = null)
     {
         var points = lines.Select(s => Shifted(s, 0)).ToArray();
         if (RestorePreMerge && points.Length >= 2 && unmerged.Count > 0 && Heads(audio) is { } h)
             points = PreMergeLines.Restore(BeatGrid.Sort(points), BeatGrid.Sort(unmerged.Select(s => Shifted(s, 0))), audio.DurationMs, h.Beat, BeatModelTiming.Beats(h.Beat));
+        if (RefineLocalSteps && peaks is not null && points.Length >= 2)
+        {
+            var input = points.Select(p => new TimingSection(p.Time, p.Bpm)).ToArray();
+            var refined = LocalSteps.Refine(input, envelope, peaks, audio.DurationMs, lagMs);
+            if (!ReferenceEquals(input, refined))
+                return refined.Select(s => Shifted(s, lagMs)).ToList();
+        }
         return points.Select(p => p with { Time = p.Time + lagMs }).ToList();
     }
 

@@ -42,6 +42,31 @@ public static class GridAgreement
             shift, GridScore.Harmonic(alignedRecall, Math.Min(1, alignedPrecision)));
     }
 
+    /// <summary>F10 around Normal's tempo changes. All three grids must be sorted and in the same time frame.
+    /// Each beat counts once, even when several steps fall inside one four-beat window.</summary>
+    public static double? TransitionF10(IReadOnlyList<TimingPoint> reference, IReadOnlyList<TimingPoint> predicted,
+        IReadOnlyList<TimingPoint> normal, double endMs)
+    {
+        if (reference.Count == 0 || predicted.Count == 0 || normal.Count < 2)
+            return null;
+        var windows = normal.Zip(normal.Skip(1))
+            .Where(pair => Math.Abs(pair.Second.Bpm / pair.First.Bpm - 1) >= 0.01)
+            .Select(pair => (Start: pair.Second.Time - 4 * pair.First.BeatLength,
+                End: pair.Second.Time + 4 * pair.Second.BeatLength)).ToArray();
+        if (windows.Length == 0)
+            return null;
+        bool Inside(double time) => windows.Any(w => time >= w.Start && time < w.End);
+        var heard = Beats(reference, reference[0].Time, endMs).Where(Inside).ToArray();
+        if (heard.Length < 4)
+            return null;
+        var proposed = Beats(predicted, reference[0].Time, endMs).Where(Inside).ToArray();
+        if (proposed.Length == 0)
+            return 0;
+        double recall = heard.Count(t => Nearest(predicted, t, 1) <= 10) / (double)heard.Length;
+        double precision = proposed.Count(t => Nearest(reference, t, 1) <= 10) / (double)proposed.Length;
+        return GridScore.Harmonic(recall, precision);
+    }
+
     /// <summary>Whole beats in [start, end), with section 0 extended backwards.</summary>
     public static List<double> Beats(IReadOnlyList<TimingPoint> reds, double start, double end)
     {

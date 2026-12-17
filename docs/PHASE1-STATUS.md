@@ -93,8 +93,48 @@ commit it with that task. A new run resumes from the first task that is not `don
 | E72 Two tempo ramps with a short ending | done locally | base 807624f with E71 | Normal can recover a second ramp after a steady middle section. See [E72 checks](#e72-checks). |
 | E73 Check tempo levels in Normal | done locally | base 807624f with E71–E72 | [E73 checks](#e73-checks) cover slow plateaus and consecutive fast sections at the end. |
 | E74 Preview the highest model match | done | base 41e569d | Compare all previews the leading score. [E74 checks](#e74-checks) explain the limits of this score on Yooh - RPG. |
+| E75–E79 Short tempo changes and local model match | done | base 39bd5ba | Normal fits short steps and a closing slowdown. Compare all shows agreement near changes. [Checks](#e75e79-checks) |
 
 Status values: `todo`, `in-progress`, `done`, `blocked`.
+
+## E75–E79 checks
+
+Normal uses `CoreTiming.RefineLocalSteps` by default after pre-merge restoration on the analyzer
+path. E75 checks the incoming slowdown and rising steps on the far side before halving a fast
+plateau. E76 searches 1, 1.5, 2, 4 and 6 beat steps between stable sections, using the beat head
+and local onset strength. E77 joins supported steps on whole milliseconds with a bounded shift.
+E78 checks each transition independently and looks for a closing slowdown when the final steady
+grid loses support. Stable anchors need roughly 24 beats at a multiple of 5 BPM. A proposed landing
+needs five of the next eight beats within 15 ms. This kept the existing jump on Glitched Character.
+
+E79 shows **changes** alongside **model match**. Every mode is evaluated in the same four beats
+on either side of Normal's tempo changes of at least 1%, using its whole-song shift. Overlapping
+windows count each beat once. Fewer than four model beats leave the value blank. The whole-song
+score still ranks previews. Drift remains useful for live drums. Neither estimate measures agreement
+with a human map.
+
+The installed Linux build selected Normal for Yooh - RPG through `AutoTimeAsync` with the original
+timing untouched. Against the standard Divinity map, F10 rose from 0.3269 to 1.0000. All 1,098
+beats were 5.84–6.58 ms late. Normal produced 30 lines, with all 29 BPM changes 6 ms late at
+the correct tempo. The first line was at 1,277 ms instead of 8 ms. The reference also has
+same-tempo lines at 117,679 and 300,967 ms. All four local sets scored 1.0000 plain F10.
+Whole-song model match fell from 95% to 93% and changes scored 70%. The reference itself
+matched the model at 93%. The beat model hears extra pulses in the 110 BPM section.
+
+Compared all seven modes on 191 inputs with the default edge and bar settings. Replayed the
+final refinement on all cached inputs and reran the five development cases and nine initially
+affected cases through the app, including the off switch. Disabling the pass recovered E74.
+Theory, fixer, Substance and Any% kept their Normal grids. Across the other 186 entries
+(163 existing and 23 extra), aligned F10 improved on eight and held on 178. Plain F10 improved
+on five and fell on three, by at most 0.00166 on Everlasting Eternity. Drift led the model
+ranking on 21 of 186. Compared with Normal on those 21 maps, its aligned F10 was better on
+13, worse on seven and tied on one. On the live version of Japanese Soul Brothers, Drift 4
+scored 0.6356 against Normal's 0.4700 after alignment.
+
+Core passed 57/57 and Editor passed 278/279 with the existing Linux file-lock failure.
+Disabling the fitting, landing check and transition score separately broke their regression tests.
+Both x64 builds reuse the E74 runtime. A clean rebuild and byte comparison verified the Core
+and Editor assemblies on both platforms. Windows execution, GUI layout and listening remain open.
 
 ## E74 checks
 
@@ -199,6 +239,10 @@ Synthetic checks covered smooth drift, steady beats, fixed delay, phase jumps, o
 Linux App and eval built. Core passed 46/46. Editor passed 276/277 with the known file-lock failure.
 
 ## Last stop
+
+- 2026-12-17 · Codex on Linux, base 39bd5ba. E75–E79 installed locally. Check first-bar placement,
+  same-tempo resets and absolute offset independently of model match. Review the changes display
+  on a narrow window and listen across the transitions.
 
 - 2026-12-17 · Codex on Linux, base 41e569d. E74 installed locally. Investigate short steps,
   half-time sections and the closing slowdown in RPG independently of mode ranking.

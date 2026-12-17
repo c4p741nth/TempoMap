@@ -131,7 +131,7 @@ public static class BeatModelRamp
         return tail;
     }
 
-    private static double Distance(double[] peaks, double t)
+    internal static double Distance(double[] peaks, double t)
     {
         int i = Array.BinarySearch(peaks, t);
         if (i >= 0)

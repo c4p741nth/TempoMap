@@ -24,8 +24,14 @@ allowing one constant time shift. Short tempo changes and the exact placement of
 differ from an osu! map even with a high score. Beat model loses nine percentage points because
 it uses the same beats for detection and scoring. Choose **Normal** for a faster single answer.
 
-Use **Normal** for steady or multi-BPM songs. **Drift** modes suit recordings whose tempo moves gradually:
-they fit a continuous grid with red lines at the chosen beat interval. Review the waveform and listen before applying.
+**Changes** shows model agreement for the four beats on each side of tempo changes of at least
+1% found by Normal. All modes use the same windows. Overlapping beats count once. The estimate
+is hidden when fewer than four model beats fall in those windows. It cannot flag a change that
+Normal missed entirely. Both percentages include the Beat model adjustment.
+
+Use **Normal** for steady or multi-BPM songs. Listen across the changes and near the end.
+If the clicks stay on the beat, you can apply Normal directly. Try **Drift** if the clicks
+gradually slip out of time, as can happen with live drums.
 The detector can choose half/double tempo or miss short/quiet transitions; hand editing and section tools help.
 
 ## Navigate and listen
