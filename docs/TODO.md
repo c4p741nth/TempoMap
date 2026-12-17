@@ -65,7 +65,8 @@ Nothing open. T1-T6 done, parity 45/45 (rechecked 2026-10-18).
 - [x] Later red lines one beat off the map's: 68 → 54 of 281 (E64, `timing-eval sections-on-bar`).
 - [ ] Lines 2-4 beats off the map's change (101 of 284) and changes with no line near (most on E/F maps).
 - [x] Aligned F10's shift is stable on half-tempo and skewed grids (E67; earlier numbers are not comparable).
-- [ ] E65 (restore pre-merge lines) passes the ship rule on the E67 metric but gains at most 0.007 a set: product or not.
+- [x] E65 restore pre-merge lines: in Normal (E68).
+- [ ] Codex proposal 2: check drift against the beat head (`artifacts/codex-bpm/REPORT.md`).
 - [ ] FLAC does not open on Linux (BASS error 41); File → Convert audio to Ogg is the workaround.
 - [ ] Automatic choice from the list fails the ship rule only on B tune (0.977 → 0.949 on the E67 metric); a guard for single-tempo songs would be needed first.
 
