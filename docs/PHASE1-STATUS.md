@@ -87,15 +87,36 @@ commit it with that task. A new run resumes from the first task that is not `don
 | E66 Codex review of E62-E64 | done | branch feat-dev/auto-time-candidates | Codex (read-only, through the codex plugin) reviewed `a08d356..e96ea14` and reproduced 10 defects; all fixed, with tests that fail without the fix: (1) `SectionShift` rebuilt the moved grid from a time divided back by the beat length, so rounding could skip the beat a move adds (a line moved onto silence) or reject a right move: indices now; (2) it treated beats up to 30 ms apart as one, so a heard beat could give way to an unheard one 20 ms away: a heard beat now gives way only to a heard beat; (3) choosing another row kept a BPM typed into the previous proposal as a hidden lock: dropped with the proposal; (4) when Normal found nothing, the first row skipped its mode's arrangement (Drift 1's bars) until chosen again: shown the same way; (5) `tools/run-linux.sh` was committed without its executable bit; (6) the % was scored on unrounded lines, Apply writes osu! precision: scored as written; (10) the scoring end excluded the beat model's last peak; (7) `timing-eval modes` counted a missing mode as 0 in a set's mean, (8) crashed and overwrote `modes-rows.tsv` with nothing to score, (9) `line-position` let a nearer line half a beat off hide a whole-beat match. Re-measured after the fixes (E62 and E64 rows carry the new numbers). Scoring at osu! precision moved Normal's set means by -0.008 (A hold 0.847 → 0.839) to +0.017 (D tune 0.782 → 0.799) against the raw lines. Core 46/46, Editor 274/275 (the Linux-only FileSafety test). |
 | E67 Aligned F10 with a stable shift | done | branch feat-dev/auto-time-candidates | Aligned F10 removed one constant shift, the median of every map beat's signed error. When a grid is at half the map's tempo, half the errors sit half a beat away and the median can fall between the two groups and match nothing (E65: Lorna Shore 0.607 → 0.004 from a 16 s patch); with a skewed spread (one part of the song a little later) it leaves the tail out. `GridAgreement.AgreedShift`: the middle of the largest group of errors that fits in 20 ms, so every error in it lands within 10 ms; the smallest such shift on a tie. Tried first and dropped: the median of that group (IRIS 0.752 → 0.592: the window was off its centre). Same grids scored both ways (harness `shifts`, 163 songs): 25 songs up by more than 0.01 (AlphaOmega 0.798 → 0.995, Sound Chimera 0.731 → 0.982), none down by more than 0.01 (5 down by at most 0.005), B unchanged. **Numbers before E67 are on the old shift and not comparable.** New baseline (`normal-variants`, both = shipped Normal without the edge lag): A hold 0.849, A tune 0.837, B hold 0.956, B tune 0.977, C hold 0.809, C tune 0.820, D hold 0.850, D tune 0.824, E 0.586, F 0.695; halving and phase still help as before. Compare all's estimate now follows the real score with correlation 0.966 (was 0.942); Beat model's corrected estimate reads 0.007 low on average, so `BeatModelSelfBias` stays 0.09; choosing the top row would still lower B tune (0.977 → 0.949). E64 still lowers no set. E65 re-measured: choosing by the beat head now raises every set (A hold 0.8488 → 0.8498, C tune 0.8203 → 0.8259, E 0.5856 → 0.5922; 24 of 26 patches better by the map; none on B), so it passes the ship rule, but by at most 0.007 a set: not added to the product. Library test (user's FLACs; BASS on Linux cannot decode FLAC, converted to WAV with ffmpeg): the three whose length matches an osu! map score 1.000 (Cross Fire), 0.967 (NNRT), 0.938 (World's end loneliness; its 3 s slow-down of 160/140/118 BPM and the 8 s 180 BPM intro are missed) and Compare all lists Normal first on each; Scarlet Pinheel (no map): Normal 160 BPM, one line, the beat model's beats 15-22 ms before it all through (the edge lag), 87 %. Two GridAgreement tests (half tempo; a part 14 ms early), both fail on the median. |
 | E68 Pre-merge lines back in Normal (Codex proposal 1) | done | branch feat-dev/auto-time-candidates | User decision 2026-12-17 after E67: ship E65. `PreMergeLines` (Editor) holds the measured logic; `CoreTiming.RestorePreMerge` (default on) applies it to Normal's multi-line answers, model wins included, before the edge lag; `MultiBpmAnalyzer.AnalyzeWithBeats` also returns the unmerged lines (no second pass). `normal-variants` with it on (E67 metric): A hold 0.849 → 0.850, A tune 0.837 → 0.838, C tune 0.820 → 0.826, D hold 0.850 → 0.851, D tune 0.824 → 0.828, E 0.586 → 0.592, F 0.695 → 0.697, B 0.956/0.977 and C hold 0.809 unchanged. One Editor test (restored where heard, unchanged where the merged grid is heard). Not tested: the switch's off path through CoreTiming (no App test project); `unmerged-patches` runs with it off. |
+| E69 Drift against beat peaks (Codex proposal 2) | measured, eval only | base 2110bf6 | `timing-eval drift-check` compared Normal with Drift 4 and 8 on the same tracked beats. Only My Dearest switched. The E hold mean rose from 0.592163 to 0.608730. All other split means stayed equal. See the checks below for the offset and line-count risks. |
 
 Status values: `todo`, `in-progress`, `done`, `blocked`.
 
+## E69 checks
+
+Run `timing-eval drift-check multibpm-songs.tsv mania-songs.tsv ranked-picks.tsv` with local lists in that order.
+The Linux scratch list uses `audio.mp3` for Sound Chimera. The TSV includes all three grids per song, with the
+choice made before reading the map. As in E68, edge lag and first-bar movement are off for scoring.
+
+In each half, both peak precision and recall within 10 ms must gain at least five percentage points. Beat counts
+may differ by one at the boundary. Each half needs 16 consecutive matches with residuals changing by at most
+15 ms per step and at least 20 ms end to end, with 12 or more drift beats within 10 ms. The larger minimum
+gain wins, with Drift 8 first on a positive tie.
+
+The replay and CLI agreed on all 163 songs. On My Dearest, a previously inspected example, Drift 4 raised
+aligned F10 from 0.5857 to 0.7017. With App defaults and Apply rounding, aligned F10 rose from 0.5857 to 0.6980
+but plain F10 fell from 0.1620 to 0.0106 and line count grew from 1 to 66. Keep drift manual. Both arms gave
+one line on 29 of 30 B songs. Rebellious exorcist already gets eight from the model with E68 on or off.
+
+A local CoreTiming check confirmed E68 defaults on. Switching it off on M1LLI0N PP (1290161) gave 13 lines
+and 0.9120 instead of 14 and 0.9561. Switching back reproduced the original lines on all three examples.
+Synthetic checks covered smooth drift, steady beats, fixed delay, phase jumps, one-sided drift and half tempo.
+Linux App and eval built. Core passed 46/46. Editor passed 276/277 with the known file-lock failure.
+
 ## Last stop
 
-- When: 2026-12-17 · Claude Code (Opus 5.5) on Linux, branch `feat-dev/auto-time-candidates` from develop a08d356. E62 Compare all and E63 Linux are committed there; the user pushes.
-  E64 (later red lines on a bar start) is committed too; E65 (Codex's proposal 1) was measured and not shipped.
-  Codex's review of E62-E64 is fixed (E66); aligned F10's shift is stable (E67, new baseline in its row). E65 shipped as E68.
-  Next: Codex's proposal 2 (drift against the beat head, `artifacts/codex-bpm/REPORT.md`), not started. FLAC does not open on Linux (BASS error 41): converting is the workaround. Desktop click-through of Compare all is pending (no input automation on this Wayland session).
+- 2026-12-17 · Codex on Linux, branch `feat-dev/auto-time-candidates`, base 2110bf6. E62–E68 committed.
+  E69 measured only. Check the B single-line exception and absolute offset before considering automatic drift.
+  Desktop click-through of Compare all and Linux FLAC support remain open.
 
 F01–F18, A1/A2/A3 and all B/C are implemented and verified. A4/A5/A7 were explicitly excluded.
 **U1–U10 are all done.** The A6 deletion was run by the user on 2026-10-26; do not redo the features. Next: commit (user handles Git),

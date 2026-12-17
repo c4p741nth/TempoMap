@@ -116,11 +116,16 @@ public sealed class CoreTiming : IDisposable
     }
 
     /// <summary>Whole-song multi-BPM timing (docs/PHASE2-PLAN.md M1-M2), reusing the cached onset envelope.</summary>
-    public MultiTimingDetection DetectMulti(AudioContent audio)
+    public MultiTimingDetection DetectMulti(AudioContent audio) => DetectWithBeats(audio, out _, out _);
+
+    // The drift experiment needs the same tracked beats and model peaks as Normal.
+    internal MultiTimingDetection DetectWithBeats(AudioContent audio, out IReadOnlyList<TrackedBeat> tracked, out double[]? peaks)
     {
         Load(audio);
         Stage("Finding tempo sections");
         var (sections, beats, unmerged) = MultiBpmAnalyzer.AnalyzeWithBeats(envelope);
+        tracked = beats;
+        peaks = null;
         double lagMs = LagMs(audio);
         float[]? downbeat = null;
         // The beat model's red lines replace the analyzer's when the per-song rule prefers them (docs/PHASE4-STATUS.md
@@ -129,7 +134,8 @@ public sealed class CoreTiming : IDisposable
         {
             var (beat, down) = activations;
             downbeat = down;
-            var modelLines = BeatModelTiming.Lines(BeatModelTiming.Beats(beat));
+            peaks = BeatModelTiming.Beats(beat);
+            var modelLines = BeatModelTiming.Lines(peaks);
             if (BeatModelTiming.PreferModel(envelope, OsuSections(sections), OsuSections(modelLines), audio.DurationMs))
                 return new(Restored(audio, modelLines, unmerged, lagMs), null, DetectionStatus(),
                     null, BeatModelUsed: true, Note: EdgeNote(lagMs));

@@ -28,6 +28,9 @@ Status values: `todo`, `in-progress`, `done`, `blocked`.
 
 ## Last stop
 
+- 2026-12-17 · Codex · E69 measured on base 2110bf6. The drift check stays in eval.
+  Core passed 46/46. No port or parity fixture changes. See [E69 checks](PHASE1-STATUS.md#e69-checks).
+
 F01–F18, A1/A2/A3 and all B/C are implemented and verified. A4/A5/A7 were explicitly excluded.
 **U1–U10 are all done.** The A6 deletion was run by the user on 2026-10-26; do not redo the features. Next: commit (user handles Git),
 then the listening/osu! acceptance checks.

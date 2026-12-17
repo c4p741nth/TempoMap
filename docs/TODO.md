@@ -66,7 +66,8 @@ Nothing open. T1-T6 done, parity 45/45 (rechecked 2026-10-18).
 - [ ] Lines 2-4 beats off the map's change (101 of 284) and changes with no line near (most on E/F maps).
 - [x] Aligned F10's shift is stable on half-tempo and skewed grids (E67; earlier numbers are not comparable).
 - [x] E65 restore pre-merge lines: in Normal (E68).
-- [ ] Codex proposal 2: check drift against the beat head (`artifacts/codex-bpm/REPORT.md`).
+- [x] Check drift against the beat head (E69, `timing-eval drift-check`). Keep drift manual.
+- [ ] Investigate the eight model lines on Rebellious exorcist (B tune) and the offset on My Dearest before enabling automatic drift.
 - [ ] FLAC does not open on Linux (BASS error 41); File → Convert audio to Ogg is the workaround.
 - [ ] Automatic choice from the list fails the ship rule only on B tune (0.977 → 0.949 on the E67 metric); a guard for single-tempo songs would be needed first.
 

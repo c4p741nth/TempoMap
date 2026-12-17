@@ -22,28 +22,52 @@ double Opt(string key, double fallback) => overrides.TryGetValue(key, out double
 var defaults = new TimingAnalyzer.Core.MultiBpmOptions();
 var multiOptions = defaults with
 {
-    SectionPenalty = Opt("penalty", defaults.SectionPenalty), BeatTightness = Opt("tight", defaults.BeatTightness),
-    TempoChangeCost = Opt("change", defaults.TempoChangeCost), WindowMs = Opt("window", defaults.WindowMs),
-    HopMs = Opt("hop", defaults.HopMs), OctaveRange = Opt("octave", defaults.OctaveRange), RefineMs = Opt("refine", defaults.RefineMs),
-    MinSectionBeats = (int)Opt("minbeats", defaults.MinSectionBeats), IntervalOutlier = Opt("outlier", defaults.IntervalOutlier),
-    SnapDriftMs = Opt("snap", defaults.SnapDriftMs), MergeMs = Opt("merge", defaults.MergeMs),
-    SupportRatio = Opt("support", defaults.SupportRatio), LongSectionMs = Opt("long", defaults.LongSectionMs),
-    FoldSearch = Opt("fold", defaults.FoldSearch), ContinuityShare = Opt("continuity", defaults.ContinuityShare),
-    WeakSupport = Opt("weak", defaults.WeakSupport), InheritRatio = Opt("inherit", defaults.InheritRatio),
-    JointTracker = Opt("joint", defaults.JointTracker ? 1 : 0) != 0, TempoContinuity = Opt("cont", defaults.TempoContinuity),
-    TempoPrior = Opt("prior", defaults.TempoPrior), MaxStepChange = Opt("step", defaults.MaxStepChange),
-    JumpCost = Opt("jump", defaults.JumpCost), JointRange = Opt("jrange", defaults.JointRange),
-    FreeTempo = Opt("free", defaults.FreeTempo ? 1 : 0) != 0, DriftMs = Opt("drift", defaults.DriftMs),
-    DriftBeats = (int)Opt("dbeats", defaults.DriftBeats), DriftMaxChange = Opt("dchange", defaults.DriftMaxChange),
-    DriftFoldRatio = Opt("dfold", defaults.DriftFoldRatio), DriftContinuity = Opt("dcont", defaults.DriftContinuity),
-    Ramps = Opt("ramps", defaults.Ramps ? 1 : 0) != 0, RampMinChange = Opt("rchange", defaults.RampMinChange),
-    RampGoodRatio = Opt("rgood", defaults.RampGoodRatio), RampMinGapBeats = Opt("rgap", defaults.RampMinGapBeats),
-    RampMaxMs = Opt("rmax", defaults.RampMaxMs), RampSlack = Opt("rslack", defaults.RampSlack), RampLandMs = Opt("rland", defaults.RampLandMs),
-    RampStepPenalty = Opt("rpen", defaults.RampStepPenalty), RampMargin = Opt("rmargin", defaults.RampMargin),
-    RampLinePenalty = Opt("rline", defaults.RampLinePenalty), WholeBpmDriftMs = Opt("whole", defaults.WholeBpmDriftMs),
-    HalfTempoMaxBpm = Opt("hmax", defaults.HalfTempoMaxBpm), HalfTempoRatio = Opt("hratio", defaults.HalfTempoRatio),
-    ThirdBeatMaxBpm = Opt("tmax", defaults.ThirdBeatMaxBpm), ThirdBeatRatio = Opt("tratio", defaults.ThirdBeatRatio),
-    TripletRatio = Opt("trip", defaults.TripletRatio), TripletMinBpm = Opt("tripmin", defaults.TripletMinBpm),
+    SectionPenalty = Opt("penalty", defaults.SectionPenalty),
+    BeatTightness = Opt("tight", defaults.BeatTightness),
+    TempoChangeCost = Opt("change", defaults.TempoChangeCost),
+    WindowMs = Opt("window", defaults.WindowMs),
+    HopMs = Opt("hop", defaults.HopMs),
+    OctaveRange = Opt("octave", defaults.OctaveRange),
+    RefineMs = Opt("refine", defaults.RefineMs),
+    MinSectionBeats = (int)Opt("minbeats", defaults.MinSectionBeats),
+    IntervalOutlier = Opt("outlier", defaults.IntervalOutlier),
+    SnapDriftMs = Opt("snap", defaults.SnapDriftMs),
+    MergeMs = Opt("merge", defaults.MergeMs),
+    SupportRatio = Opt("support", defaults.SupportRatio),
+    LongSectionMs = Opt("long", defaults.LongSectionMs),
+    FoldSearch = Opt("fold", defaults.FoldSearch),
+    ContinuityShare = Opt("continuity", defaults.ContinuityShare),
+    WeakSupport = Opt("weak", defaults.WeakSupport),
+    InheritRatio = Opt("inherit", defaults.InheritRatio),
+    JointTracker = Opt("joint", defaults.JointTracker ? 1 : 0) != 0,
+    TempoContinuity = Opt("cont", defaults.TempoContinuity),
+    TempoPrior = Opt("prior", defaults.TempoPrior),
+    MaxStepChange = Opt("step", defaults.MaxStepChange),
+    JumpCost = Opt("jump", defaults.JumpCost),
+    JointRange = Opt("jrange", defaults.JointRange),
+    FreeTempo = Opt("free", defaults.FreeTempo ? 1 : 0) != 0,
+    DriftMs = Opt("drift", defaults.DriftMs),
+    DriftBeats = (int)Opt("dbeats", defaults.DriftBeats),
+    DriftMaxChange = Opt("dchange", defaults.DriftMaxChange),
+    DriftFoldRatio = Opt("dfold", defaults.DriftFoldRatio),
+    DriftContinuity = Opt("dcont", defaults.DriftContinuity),
+    Ramps = Opt("ramps", defaults.Ramps ? 1 : 0) != 0,
+    RampMinChange = Opt("rchange", defaults.RampMinChange),
+    RampGoodRatio = Opt("rgood", defaults.RampGoodRatio),
+    RampMinGapBeats = Opt("rgap", defaults.RampMinGapBeats),
+    RampMaxMs = Opt("rmax", defaults.RampMaxMs),
+    RampSlack = Opt("rslack", defaults.RampSlack),
+    RampLandMs = Opt("rland", defaults.RampLandMs),
+    RampStepPenalty = Opt("rpen", defaults.RampStepPenalty),
+    RampMargin = Opt("rmargin", defaults.RampMargin),
+    RampLinePenalty = Opt("rline", defaults.RampLinePenalty),
+    WholeBpmDriftMs = Opt("whole", defaults.WholeBpmDriftMs),
+    HalfTempoMaxBpm = Opt("hmax", defaults.HalfTempoMaxBpm),
+    HalfTempoRatio = Opt("hratio", defaults.HalfTempoRatio),
+    ThirdBeatMaxBpm = Opt("tmax", defaults.ThirdBeatMaxBpm),
+    ThirdBeatRatio = Opt("tratio", defaults.ThirdBeatRatio),
+    TripletRatio = Opt("trip", defaults.TripletRatio),
+    TripletMinBpm = Opt("tripmin", defaults.TripletMinBpm),
     // rshort=2 allows 2-beat ramp steps, rshort=1 also 1-beat ones (default: the library's list).
     RampStepBeats = Opt("rshort", 0) switch { 2 => [2, 4, 6, 8, 12, 16], 1 => [1, 2, 3, 4, 6, 8, 12, 16], _ => defaults.RampStepBeats },
 };
@@ -58,7 +82,8 @@ IReadOnlyList<TimingPoint> RunAlgorithm(ITimingAlgorithm algorithm, EvalSong son
     : new MultiAlgorithm(multiOptions with
     {
         ExternalBeats = EnvelopeCache.ExternalBeats(song.Audio, cache) ?? throw new FileNotFoundException("no outside beats for " + song.Name),
-        ExternalLagMs = Opt("lag", 0), ExternalToOctave = Opt("extoct", 0) != 0,
+        ExternalLagMs = Opt("lag", 0),
+        ExternalToOctave = Opt("extoct", 0) != 0,
     }, algorithm.Name).Run(envelope, duration);
 var algorithms = new Dictionary<string, Func<ITimingAlgorithm>>(StringComparer.OrdinalIgnoreCase)
 {
@@ -70,8 +95,10 @@ var algorithms = new Dictionary<string, Func<ITimingAlgorithm>>(StringComparer.O
     ["grouped4"] = () => new GroupedAlgorithm(multiOptions, 4),
     ["grouped8"] = () => new GroupedAlgorithm(multiOptions, 8),
     ["drift1"] = () => new DriftAlgorithm(multiOptions, 1),
-    ["drift4"] = () => new DriftAlgorithm(multiOptions, 4), ["drift8"] = () => new DriftAlgorithm(multiOptions, 8),
-    ["drift16"] = () => new DriftAlgorithm(multiOptions, 16), ["drift32"] = () => new DriftAlgorithm(multiOptions, 32),
+    ["drift4"] = () => new DriftAlgorithm(multiOptions, 4),
+    ["drift8"] = () => new DriftAlgorithm(multiOptions, 8),
+    ["drift16"] = () => new DriftAlgorithm(multiOptions, 16),
+    ["drift32"] = () => new DriftAlgorithm(multiOptions, 32),
     ["multi"] = () => new MultiAlgorithm(multiOptions, "multi " + string.Join(" ", overrides.Select(p => p.Key + "=" + p.Value.ToString(inv)))),
     ["octave"] = () => new OctaveAlgorithm(multiOptions, Opt("omargin", TimingAnalyzer.Core.OctaveSelector.Margin)),
     ["modeloct"] = () => new ModelOctaveAlgorithm(multiOptions, () => null),
@@ -739,7 +766,7 @@ if (args.Length >= 2 && args[0] == "range-section")
     }
     return 0;
 }
-if (args.Length >= 2 && args[0] is "edge-lag" or "phase" or "bar-start" or "octave-beat" or "normal-variants" or "auto-time" or "modes" or "line-position" or "sections-on-bar" or "unmerged-patches")
+if (args.Length >= 2 && args[0] is "edge-lag" or "phase" or "bar-start" or "octave-beat" or "normal-variants" or "auto-time" or "modes" or "line-position" or "sections-on-bar" or "unmerged-patches" or "drift-check")
 {
     // The measurements behind docs/PHASE1-STATUS.md E43-E44 (AutoTimeChecks.cs): timing-eval <check> <songs.tsv>...
     var lists = args.Skip(1).ToList();
@@ -754,6 +781,7 @@ if (args.Length >= 2 && args[0] is "edge-lag" or "phase" or "bar-start" or "octa
         "line-position" => AutoTimeChecks.LinePosition(lists),
         "sections-on-bar" => AutoTimeChecks.SectionsOnBar(lists),
         "unmerged-patches" => AutoTimeChecks.UnmergedPatches(lists),
+        "drift-check" => DriftCheck.Run(lists),
         _ => AutoTimeChecks.NormalVariants(lists),
     };
 }
