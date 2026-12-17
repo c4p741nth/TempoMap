@@ -64,6 +64,7 @@ Nothing open. T1-T6 done, parity 45/45 (rechecked 2026-10-18).
 - [ ] Click through Compare all in the window and listen to a chosen drift row on a live song.
 - [x] Later red lines one beat off the map's: 68 → 54 of 279 (E64, `timing-eval sections-on-bar`).
 - [ ] Lines 2-4 beats off the map's change (99 of 279) and changes with no line near (most on E/F maps).
+- [ ] Aligned F10's median shift is unstable when a grid is at half the map's tempo (E65, Lorna Shore 0.607 → 0.004 from a 16 s patch); fix the metric before choosing patches by it.
 - [ ] Automatic choice from the list fails the ship rule only on B tune (0.977 → 0.928); a guard for single-tempo songs would be needed first.
 
 ## Phase 2 multi-BPM (`PHASE2-STATUS.md`)

@@ -487,4 +487,111 @@ public static class AutoTimeChecks
             Console.WriteLine(F($"     {r.Song.Set} {r.Song.Split} aligned {r.Aligned[0]:0.000} -> {r.Aligned[1]:0.000}  on it {r.Counts[0][0]} -> {r.Counts[1][0]}, 1 off {r.Counts[0][1] + r.Counts[0][2]} -> {r.Counts[1][1] + r.Counts[1][2]}  {r.Song.Name}"));
         return 0;
     }
+    /// <summary>
+    /// Codex's proposal 1 (artifacts/codex-bpm/REPORT.md): put the analyzer's lines from before the merge passes
+    /// (<c>Diagnose().Unmerged</c>) in place of Normal's between two beats where both grids agree. Reports, on Normal's
+    /// multi-line answers, the hindsight ceiling (the best single patch per song by the map) and the patches the beat
+    /// head prefers (higher mean beat activation on the grid beats and a larger share of its peaks within 10 ms, in both
+    /// halves of the patch).
+    /// </summary>
+    public static int UnmergedPatches(IEnumerable<string> lists)
+    {
+        var rows = new ConcurrentBag<(EvalSong Song, int Lines, int Patches, double Normal, double Best, double Chosen, int ChosenCount, int ChosenGood)>();
+        Parallel.ForEach(Songs(lists), new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) }, song =>
+        {
+            try
+            {
+                var reference = BeatGrid.Sort(OsuFile.Load(song.Reference).RedLines);
+                var decoded = AudioDecoder.Read(song.Audio);
+                var audio = AudioContent.Create(decoded.Mono, (int)decoded.Rate);
+                using var core = new CoreTiming { AlignToEdge = false, StartOnBar = false };
+                var normal = BeatGrid.Sort(core.DetectMulti(audio).Sections);
+                double end = audio.DurationMs;
+                double baseScore = GridAgreement.Score(reference, normal, end).AlignedF10;
+                using var model = BeatModel.TryLoad();
+                if (normal.Length < 2 || model is null) { rows.Add((song, normal.Length, 0, baseScore, baseScore, baseScore, 0, 0)); return; }
+                var unmerged = BeatGrid.Sort(MultiBpmAnalyzer.Diagnose(OnsetEnvelope.Compute(audio.Mono, audio.Rate)).Unmerged
+                    .Select(x => new TimingPoint(x.TimeMs, 60000 / x.Bpm)));
+                var beat = model.Activations(audio.Mono, audio.Rate).Beat;
+                var peaks = BeatModelTiming.Beats(beat);
+                var patches = Patches(normal, unmerged, end);
+                double best = baseScore, chosenScore = baseScore; int chosenGood = 0;
+                var chosen = new List<(double L, double R, TimingPoint[] Grid)>();
+                foreach (var (l, r, grid) in patches)
+                {
+                    double score = GridAgreement.Score(reference, grid, end).AlignedF10;
+                    best = Math.Max(best, score);
+                    double mid = (l + r) / 2;
+                    bool Wins(double a, double b) => Support(grid, beat, a, b) > Support(normal, beat, a, b) && PeakShare(grid, peaks, a, b) > PeakShare(normal, peaks, a, b);
+                    if (Wins(l, mid) && Wins(mid, r)) { chosen.Add((l, r, grid)); if (score > baseScore) chosenGood++; }
+                }
+                if (chosen.Count > 0)
+                {
+                    // Patches are disjoint: each keeps Normal's lines outside its own span.
+                    var merged = normal.Where(p => !chosen.Any(c => p.Time > c.L - 1 && p.Time < c.R + 1)).ToList();
+                    foreach (var c in chosen) merged.AddRange(c.Grid.Where(p => p.Time > c.L - 1 && p.Time < c.R + 1));
+                    chosenScore = GridAgreement.Score(reference, BeatGrid.Sort(merged), end).AlignedF10;
+                }
+                rows.Add((song, normal.Length, patches.Count, baseScore, best, chosenScore, chosen.Count, chosenGood));
+            }
+            catch (Exception ex) when (ex is IOException or FormatException or ArgumentException or InvalidOperationException) { }
+        });
+        Console.WriteLine("set split   n multi patches   Normal   ceiling   beat-head choice (patches, of them better by the map)");
+        foreach (var g in rows.GroupBy(r => (r.Song.Set, r.Song.Split)).OrderBy(g => g.Key.Set).ThenBy(g => g.Key.Split))
+            Console.WriteLine(F($"{g.Key.Set,-3} {g.Key.Split,-5} {g.Count(),3} {g.Count(r => r.Lines >= 2),5} {g.Sum(r => r.Patches),7}   {g.Average(r => r.Normal):0.0000}   {g.Average(r => r.Best):0.0000}    {g.Average(r => r.Chosen):0.0000} ({g.Sum(r => r.ChosenCount)}, {g.Sum(r => r.ChosenGood)})"));
+        foreach (var r in rows.Where(r => r.Best - r.Normal > 0.005 || Math.Abs(r.Chosen - r.Normal) > 1e-9).OrderByDescending(r => r.Best - r.Normal))
+            Console.WriteLine(F($"     {r.Song.Set} {r.Song.Split} Normal {r.Normal:0.000} ceiling {r.Best:0.000} chosen {r.Chosen:0.000} ({r.ChosenCount})  {r.Song.Name}"));
+        return 0;
+    }
+
+    /// <summary>Every patch of <paramref name="normal"/> with <paramref name="unmerged"/> between two agreeing beats
+    /// (each next to another agreeing beat), as (left anchor, right anchor, patched grid).</summary>
+    internal static List<(double L, double R, TimingPoint[] Grid)> Patches(TimingPoint[] normal, TimingPoint[] unmerged, double end)
+    {
+        var nb = GridAgreement.Beats(normal, Math.Min(normal[0].Time, unmerged[0].Time), end);
+        var ub = GridAgreement.Beats(unmerged, unmerged[0].Time, end);
+        double? Match(List<double> beats, double t)
+        {
+            int i = beats.BinarySearch(t); if (i < 0) i = ~i;
+            double? best = null;
+            foreach (int j in new[] { i - 1, i }) if (j >= 0 && j < beats.Count && Math.Abs(beats[j] - t) <= 10 && (best is null || Math.Abs(beats[j] - t) < Math.Abs(best.Value - t))) best = beats[j];
+            return best;
+        }
+        var matched = nb.Select(t => Match(ub, t)).ToArray();
+        var anchors = Enumerable.Range(0, nb.Count).Where(i => matched[i] is not null && ((i > 0 && matched[i - 1] is not null) || (i + 1 < nb.Count && matched[i + 1] is not null))).ToList();
+        var patches = new List<(double, double, TimingPoint[])>();
+        for (int a = 0; a + 1 < anchors.Count; a++)
+        {
+            int i = anchors[a], j = anchors[a + 1];
+            double l = nb[i], r = nb[j];
+            bool differs = j > i + 1 || ub.Any(t => t > l + 10 && t < r - 10);
+            if (!differs) continue;
+            double lu = matched[i]!.Value;
+            var inside = unmerged.Where(p => p.Time > lu + 1 && p.Time < r - 1).ToList();
+            var at = unmerged.Last(p => p.Time <= lu + 1);
+            var grid = normal.Where(p => p.Time < lu - 1).ToList();
+            grid.Add(new TimingPoint(lu, at.BeatLength));
+            grid.AddRange(inside);
+            grid.Add(new TimingPoint(r, normal.Last(p => p.Time <= r + 1).BeatLength));
+            grid.AddRange(normal.Where(p => p.Time > r + 1));
+            var sorted = BeatGrid.Sort(grid);
+            // A new gap under half the shorter adjacent beat is not a legal join.
+            bool legal = sorted.Zip(sorted.Skip(1)).All(x => x.Second.Time - x.First.Time >= Math.Min(x.First.BeatLength, x.Second.BeatLength) / 2);
+            if (legal) patches.Add((lu, r, sorted));
+        }
+        return patches;
+    }
+
+    private static double Support(IReadOnlyList<TimingPoint> grid, float[] beat, double a, double b)
+    {
+        var beats = GridAgreement.Beats(grid, a, b);
+        double Peak(double t) { int f = (int)Math.Round(t / 10); double m = 0; for (int q = f - 1; q <= f + 1; q++) if (q >= 0 && q < beat.Length) m = Math.Max(m, beat[q]); return m; }
+        return beats.Count == 0 ? 0 : beats.Average(Peak);
+    }
+
+    private static double PeakShare(IReadOnlyList<TimingPoint> grid, double[] peaks, double a, double b)
+    {
+        var inside = peaks.Where(t => t >= a && t < b).ToList();
+        return inside.Count == 0 ? 0 : inside.Count(t => GridAgreement.Nearest(grid, t, 1) <= 10) / (double)inside.Count;
+    }
 }
