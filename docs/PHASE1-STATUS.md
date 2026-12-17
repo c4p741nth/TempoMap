@@ -89,8 +89,73 @@ commit it with that task. A new run resumes from the first task that is not `don
 | E68 Pre-merge lines back in Normal (Codex proposal 1) | done | branch feat-dev/auto-time-candidates | User decision 2026-12-17 after E67: ship E65. `PreMergeLines` (Editor) holds the measured logic; `CoreTiming.RestorePreMerge` (default on) applies it to Normal's multi-line answers, model wins included, before the edge lag; `MultiBpmAnalyzer.AnalyzeWithBeats` also returns the unmerged lines (no second pass). `normal-variants` with it on (E67 metric): A hold 0.849 → 0.850, A tune 0.837 → 0.838, C tune 0.820 → 0.826, D hold 0.850 → 0.851, D tune 0.824 → 0.828, E 0.586 → 0.592, F 0.695 → 0.697, B 0.956/0.977 and C hold 0.809 unchanged. One Editor test (restored where heard, unchanged where the merged grid is heard). Not tested: the switch's off path through CoreTiming (no App test project); `unmerged-patches` runs with it off. |
 | E69 Drift against beat peaks (Codex proposal 2) | measured, eval only | base 2110bf6 | `timing-eval drift-check` compared Normal with Drift 4 and 8 on the same tracked beats. Only My Dearest switched. The E hold mean rose from 0.592163 to 0.608730. All other split means stayed equal. See the checks below for the offset and line-count risks. |
 | E70 Linux FLAC | done locally | base d6eee76 | The waveform reader and playback engine now share the BASS stream opener. Linux loads BASSFLAC once for FLAC files. See [setup](AUDIO-IMPORT.md#flac-on-linux-x64). The previous reader returned error 41 even with the plugin beside it. Synthetic 16-bit and 24-bit FLAC decoded identically to WAV. Muted playback, seeks, speed changes, repeated opens and the installed desktop shortcut passed. The missing-plugin control reported the missing library and WAV still opened. |
+| E71 Beat-guided tempo ramps | done locally | base 807624f | Normal checks both steady tempos against the beat model and searches for a gradual transition. See [E71 checks](#e71-checks). |
+| E72 Two tempo ramps with a short ending | done locally | base 807624f with E71 | Normal can recover a second ramp after a steady middle section. See [E72 checks](#e72-checks). |
+| E73 Check tempo levels in Normal | done locally | base 807624f with E71–E72 | [E73 checks](#e73-checks) cover slow plateaus and consecutive fast sections at the end. |
 
 Status values: `todo`, `in-progress`, `done`, `blocked`.
+
+## E73 checks
+
+Normal checks a doubled plateau between descending and ascending steps. The half tempo must
+join on a whole beat and match the model peaks, even when eighth notes are strong. At a fast
+ending, both final sections must independently support half tempo and explain most heard beats.
+Only then can earlier fragments collapse to a supported three-beats-for-four grid.
+Set `CoreTiming.CorrectTempoLevels` to false to recover E72. The CLI detector is unchanged.
+
+On the published Linux build, Normal and Compare all agreed. Disabling the pass reproduced the
+E72 grids on all four hand-timed development songs. Theory kept 16 lines and corrected 204 to
+102 BPM. Plain F10 rose from 0.4535 to 0.4810 and aligned F10 from 0.7749 to 0.8210. The
+102 BPM beats still run about 19 ms early and the reference has 59 lines. With the BPM box
+empty, fixer recovered 180, 200, 150 and 160 BPM from 44.193 s onward. Plain F10 rose from
+0.6548 to 0.8984 and aligned F10 from 0.6583 to 0.9026. The intro still needs work.
+Any% and Substance kept their E72 grids.
+
+The sorted drift-check results matched E72 for 163 songs in ten splits. On 23 additional local
+osu! sets, the default Linux grids matched the off path exactly. Fifteen still returned one line.
+The two new synthetic tests failed before the change. Core passed 53/53. Editor passed 276/277
+with the existing Linux file-lock failure. Both x64 packages built. Windows runtime and audible
+sync remain unchecked.
+
+## E72 checks
+
+When the last tempo fails E71's anchor check, Normal looks for at least 24 consecutive supported
+beats in the middle. The final four model peaks must agree on a tempo. Both transitions must fit
+the same number of beats per step, beat a direct switch independently and improve the full grid.
+The closing search tries continuous and whole-BPM steps. The existing single-ramp path still runs
+when the original anchors agree. Set `CoreTiming.RefineRampEnding` to false to retain E71 alone.
+
+On the hand-timed development song Substance, the published Linux build gave 16 lines with all
+16 BPMs matching, up from three lines. Within 10 ms after Apply rounding, 272/329 beats became
+325/329. The four misses at 171 BPM were 14 ms early. Plain F10 rose from 0.8147 to 0.9896
+and aligned F10 from 0.8236 to 1.0000. Compare all's Normal row matched standalone Normal.
+Disabling the new pass reproduced E71 on all three local examples. Any% still matched 336/336
+beats within 5 ms. The double-time sections of fixer remain open.
+
+The E69 drift-check lists gave the same Normal line counts, F10 and aligned F10 as E71 on every
+one of the 163 songs in ten splits. The gain on Substance still needs independent confirmation.
+
+Core passed 51/51 including ramps in both directions, a noisy ending, direct switches and the
+off path. Editor passed 276/277 on Linux with the existing file-lock failure. Both x64 packages
+built locally. Windows playback and listening checks remain manual.
+
+## E71 checks
+
+Normal and its Compare all row share `CoreTiming.RefineRamps` (on by default). On the analyzer path,
+`BeatModelRamp` checks the phase at the original tempo and at ×1.5, ×2/3, ×0.5 and ×2. It needs strong
+support on both sides of one transition. A linear ramp must beat a direct switch within the window
+and improve the whole grid against the model peaks. Short steps can pair if the middle beat moves
+at most 4 ms. Explicit Beat model, Drift, locked BPM and range analysis keep their existing behavior.
+
+On a development FLAC, Normal now goes from 157 to 177 BPM in nine lines. After Apply rounding,
+all 336 beats were within 5 ms of the saved grid. Disabling the pass reproduced the previous six
+lines ending at 118 BPM. The E69 drift-check lists in the same order gave identical Normal line
+counts, F10 and aligned F10 on all 163 songs across ten splits. They show no measured regression
+and provide no independent evidence of a gain. A separate song with a short changing intro and
+multiple later tempo switches still produced double tempo in the last sections.
+
+Core passed 49/49 including synthetic acceleration, deceleration, subdivisions and switch controls.
+Editor passed 276/277 on Linux with the existing file-lock failure. Both x64 builds published locally.
 
 ## E69 checks
 
@@ -114,6 +179,16 @@ Synthetic checks covered smooth drift, steady beats, fixed delay, phase jumps, o
 Linux App and eval built. Core passed 46/46. Editor passed 276/277 with the known file-lock failure.
 
 ## Last stop
+
+- 2026-12-17 · Codex on Linux, base 807624f. E73 installed locally. Check the timing of V-shaped
+  ramps and short intros against more hand-timed songs. Investigate missed changes in single-line
+  results separately.
+
+- 2026-12-17 · Codex on Linux, base 807624f. E71 and E72 are local. Check the two ramps on new
+  hand-timed songs and investigate the double-time sections in fixer separately.
+
+- 2026-12-17 · Codex on Linux, base 807624f. E71 verified locally. Check the transition by ear.
+  More examples with several independent tempo changes are needed before extending the search.
 
 - 2026-12-17 · Codex on Linux, branch `feat-dev/auto-time-candidates`, base d6eee76. E70 installed locally.
   Windows x64 built without the Linux plugin. Editor passed 276/277 with the known Linux file-lock failure.

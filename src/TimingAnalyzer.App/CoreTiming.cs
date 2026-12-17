@@ -52,6 +52,12 @@ public sealed class CoreTiming : IDisposable
     /// <summary>The analyzer's lines from before its merge passes come back where the beat head prefers them
     /// (<see cref="PreMergeLines"/>; docs/PHASE1-STATUS.md E68).</summary>
     public bool RestorePreMerge { get; set; } = true;
+    /// <summary>Use the beat head to verify the tempo and phase on both sides of a gradual change.</summary>
+    public bool RefineRamps { get; set; } = true;
+    /// <summary>Also look for a second ramp when the last tempo does not hold to the end.</summary>
+    public bool RefineRampEnding { get; set; } = true;
+    /// <summary>Verify suspicious pulse subdivisions in slow plateaus and fast endings.</summary>
+    public bool CorrectTempoLevels { get; set; } = true;
 
     private void Load(AudioContent audio)
     {
@@ -163,6 +169,9 @@ public sealed class CoreTiming : IDisposable
             }
             if (PhaseByModel) lines = BeatPhase.AlignSections(lines, model2.Beat, audio.DurationMs).ToList();
             if (SectionsOnBar) lines = BarStart.AlignLaterSections(lines, model2.Beat, model2.Downbeat, audio.DurationMs).ToList();
+            if (RefineRamps && peaks is not null)
+                lines = BeatModelRamp.Refine(lines, model2.Beat, peaks, audio.DurationMs,
+                    RefineRampEnding, CorrectTempoLevels).ToList();
         }
         // The first red line on a bar's first beat, by the beat model's downbeat head; the later sections keep their times.
         if (StartOnBar && downbeat is not null)

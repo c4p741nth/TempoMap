@@ -84,7 +84,12 @@ report". No open task; possible future work, each needing a new idea rather than
 - [ ] Double-tempo sections (240-360 BPM written at half by the map) and 3/2, 3/4 metre switches: no rule found that
   survives the held-out halves.
 - [ ] Long ramps merged into one line (M1LLI0N PP 152 → 175): a ramp-run merge guard was tried and lost elsewhere.
-- [ ] Ramps with 1-4 beat steps, V-shaped ramps, an end ritardando: hand tools (E22) cover them.
+- [x] Verify a single gradual change between steady sections using model peaks in Normal (E71).
+- [x] Recover two ramps with a steady middle, a common step length and a short ending in Normal (E72).
+- [x] Check a doubled plateau between opposite ramps and fast endings with two supported sections (E73).
+- [ ] Fit finer steps and offsets on V-shaped ramps, short intros, independent changes and an end ritardando.
+  Hand tools (E22) still cover these cases.
+- [ ] Investigate missed changes when Normal returns one line on multi-tempo maps (15 of 23 additional local sets).
 - [ ] Half-tempo rule's known misses: real slow sections with busy half beats (Camellia - Electromagnetic Stealth
   Girl's 110 BPM ending, Hommarju - Sahara, Frums - goTe EX).
 - [ ] A model trained on osu! maps themselves (the Beat This! probe showed a general tracker is not enough): a

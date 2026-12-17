@@ -28,6 +28,16 @@ Status values: `todo`, `in-progress`, `done`, `blocked`.
 
 ## Last stop
 
+- 2026-12-17 · Codex · E73 on base 807624f with E71–E72. Normal checks tempo levels on slow
+  plateaus and fast endings. Core passed 53/53. CLI and parity fixtures unchanged.
+  See [E73 checks](PHASE1-STATUS.md#e73-checks).
+
+- 2026-12-17 · Codex · E72 on base 807624f with E71. The editor's ramp fitter can detect a
+  second change near the end. Core passed 51/51. No CLI or parity fixture changes. See [E72 checks](PHASE1-STATUS.md#e72-checks).
+
+- 2026-12-17 · Codex · E71 on base 807624f. The editor calls a new Core ramp fitter.
+  Core passed 49/49. Original CLI analysis and parity fixtures unchanged. See [E71 checks](PHASE1-STATUS.md#e71-checks).
+
 - 2026-12-17 · Codex · E70 Linux FLAC verified on base d6eee76. Audio and build changes only.
   Core and parity fixtures are unchanged. See [Linux FLAC setup](AUDIO-IMPORT.md#flac-on-linux-x64).
 
