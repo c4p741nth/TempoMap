@@ -79,4 +79,20 @@ public class GridAgreementTests
         Assert.Equal(2, GridAgreement.Nearest(TwoSections, 5098, 1), 9);
         Assert.Equal(4, GridAgreement.Nearest(TwoSections, 4604, 1), 9);
     }
+
+    [Fact]
+    public void PreMergeLinesComeBackOnlyWhereTheBeatHeadHearsThem()
+    {
+        // The music: 120 BPM, 150 BPM from 6 s, 120 again from 12 s. The merged answer kept 120 throughout.
+        double[] music = [.. Enumerable.Range(0, 12).Select(k => k * 500.0), .. Enumerable.Range(0, 15).Select(k => 6000 + k * 400.0), .. Enumerable.Range(0, 16).Select(k => 12000 + k * 500.0)];
+        float[] Heard(IEnumerable<double> times) { var f = new float[2100]; foreach (double t in times) f[(int)Math.Round(t / 10)] = 0.9f; return f; }
+        TimingPoint[] merged = [new(0, 500)];
+        TimingPoint[] unmerged = [new(0, 500), new(6000, 400), new(12000, 500)];
+        var restored = PreMergeLines.Restore(merged, unmerged, 20000, Heard(music), music);
+        Assert.Equal([0, 6000, 12000], restored.Select(p => p.Time));
+        Assert.Equal(400, restored[1].BeatLength, 9);
+        // Heard on the merged grid instead: nothing changes.
+        double[] steady = [.. Enumerable.Range(0, 40).Select(k => k * 500.0)];
+        Assert.Same(merged, PreMergeLines.Restore(merged, unmerged, 20000, Heard(steady), steady));
+    }
 }

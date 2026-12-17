@@ -49,6 +49,9 @@ public sealed class CoreTiming : IDisposable
     /// lost (<see cref="BarStart.AlignLaterSections"/>; docs/PHASE1-STATUS.md E64).
     /// </summary>
     public bool SectionsOnBar { get; set; } = true;
+    /// <summary>The analyzer's lines from before its merge passes come back where the beat head prefers them
+    /// (<see cref="PreMergeLines"/>; docs/PHASE1-STATUS.md E68).</summary>
+    public bool RestorePreMerge { get; set; } = true;
 
     private void Load(AudioContent audio)
     {
@@ -117,7 +120,7 @@ public sealed class CoreTiming : IDisposable
     {
         Load(audio);
         Stage("Finding tempo sections");
-        var (sections, beats) = MultiBpmAnalyzer.AnalyzeWithBeats(envelope);
+        var (sections, beats, unmerged) = MultiBpmAnalyzer.AnalyzeWithBeats(envelope);
         double lagMs = LagMs(audio);
         float[]? downbeat = null;
         // The beat model's red lines replace the analyzer's when the per-song rule prefers them (docs/PHASE4-STATUS.md
@@ -128,7 +131,7 @@ public sealed class CoreTiming : IDisposable
             downbeat = down;
             var modelLines = BeatModelTiming.Lines(BeatModelTiming.Beats(beat));
             if (BeatModelTiming.PreferModel(envelope, OsuSections(sections), OsuSections(modelLines), audio.DurationMs))
-                return new(modelLines.Select(s => Shifted(s, lagMs)).ToList(), null, DetectionStatus(),
+                return new(Restored(audio, modelLines, unmerged, lagMs), null, DetectionStatus(),
                     null, BeatModelUsed: true, Note: EdgeNote(lagMs));
         }
         if (sections.Count == 0) return new([], "cannot determine timing");
@@ -167,7 +170,7 @@ public sealed class CoreTiming : IDisposable
             }
         }
         var wobble = DrumWobble.Measure(audio.Mono, audio.Rate, beats);
-        return new(lines.Select(s => Shifted(s, lagMs)).ToList(), null, DetectionStatus(),
+        return new(Restored(audio, lines, unmerged, lagMs), null, DetectionStatus(),
             wobble is { SuggestsLiveDrums: true } ? new LiveDrumHint(wobble.MedianMs, wobble.Triples) : null, Note: barNote + EdgeNote(lagMs));
     }
 
@@ -243,6 +246,15 @@ public sealed class CoreTiming : IDisposable
         if (!modelTried) { beatModel = BeatModel.TryLoad(); modelTried = true; }
         return beatModel;
     }
+    /// <summary>Normal's red lines with the edge lag, after <see cref="RestorePreMerge"/> on multi-line answers.</summary>
+    private List<TimingPoint> Restored(AudioContent audio, IReadOnlyList<TimingSection> lines, IReadOnlyList<TimingSection> unmerged, double lagMs)
+    {
+        var points = lines.Select(s => Shifted(s, 0)).ToArray();
+        if (RestorePreMerge && points.Length >= 2 && unmerged.Count > 0 && Heads(audio) is { } h)
+            points = PreMergeLines.Restore(BeatGrid.Sort(points), BeatGrid.Sort(unmerged.Select(s => Shifted(s, 0))), audio.DurationMs, h.Beat, BeatModelTiming.Beats(h.Beat));
+        return points.Select(p => p with { Time = p.Time + lagMs }).ToList();
+    }
+
     // The selector's thresholds were tuned on red lines at osu! precision.
     private static IReadOnlyList<TimingSection> OsuSections(IReadOnlyList<TimingSection> s) =>
         s.Select(x => new TimingSection(OsuPrecision.Time(x.TimeMs), OsuPrecision.Bpm(x.Bpm))).ToList();

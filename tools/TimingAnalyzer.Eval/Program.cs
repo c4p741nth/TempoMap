@@ -365,7 +365,7 @@ if (args.Length >= 2 && args[0] == "wobble")
         {
             var decoded = TimingAnalyzer.Audio.AudioDecoder.Read(song.Audio);
             var (envelope, _) = EnvelopeCache.Get(song.Audio, cache);
-            var (_, beats) = TimingAnalyzer.Core.MultiBpmAnalyzer.AnalyzeWithBeats(envelope, multiOptions);
+            var (_, beats, _) = TimingAnalyzer.Core.MultiBpmAnalyzer.AnalyzeWithBeats(envelope, multiOptions);
             var w = TimingAnalyzer.Core.DrumWobble.Measure(decoded.Mono, decoded.Rate, beats);
             lines.Add((song, $"{(w is null ? "     -" : w.MedianMs.ToString("0.00", inv).PadLeft(6))} {w?.Triples ?? 0,6} {(w?.SuggestsLiveDrums == true ? "HINT" : "    ")}  {song.Name}"));
         }

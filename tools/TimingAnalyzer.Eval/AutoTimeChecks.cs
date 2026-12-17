@@ -509,7 +509,7 @@ public static class AutoTimeChecks
                 var reference = BeatGrid.Sort(OsuFile.Load(song.Reference).RedLines);
                 var decoded = AudioDecoder.Read(song.Audio);
                 var audio = AudioContent.Create(decoded.Mono, (int)decoded.Rate);
-                using var core = new CoreTiming { AlignToEdge = false, StartOnBar = false };
+                using var core = new CoreTiming { AlignToEdge = false, StartOnBar = false, RestorePreMerge = false };
                 var normal = BeatGrid.Sort(core.DetectMulti(audio).Sections);
                 double end = audio.DurationMs;
                 double baseScore = GridAgreement.Score(reference, normal, end).AlignedF10;
@@ -519,24 +519,16 @@ public static class AutoTimeChecks
                     .Select(x => new TimingPoint(x.TimeMs, 60000 / x.Bpm)));
                 var beat = model.Activations(audio.Mono, audio.Rate).Beat;
                 var peaks = BeatModelTiming.Beats(beat);
-                var patches = Patches(normal, unmerged, end);
+                var patches = PreMergeLines.Patches(normal, unmerged, end);
                 double best = baseScore, chosenScore = baseScore; int chosenGood = 0;
                 var chosen = new List<(double L, double R, TimingPoint[] Grid)>();
                 foreach (var (l, r, grid) in patches)
                 {
                     double score = GridAgreement.Score(reference, grid, end).AlignedF10;
                     best = Math.Max(best, score);
-                    double mid = (l + r) / 2;
-                    bool Wins(double a, double b) => Support(grid, beat, a, b) > Support(normal, beat, a, b) && PeakShare(grid, peaks, a, b) > PeakShare(normal, peaks, a, b);
-                    if (Wins(l, mid) && Wins(mid, r)) { chosen.Add((l, r, grid)); if (score > baseScore) chosenGood++; }
+if (PreMergeLines.Prefers(normal, grid, l, r, beat, peaks)) { chosen.Add((l, r, grid)); if (score > baseScore) chosenGood++; }
                 }
-                if (chosen.Count > 0)
-                {
-                    // Patches are disjoint: each keeps Normal's lines outside its own span.
-                    var merged = normal.Where(p => !chosen.Any(c => p.Time > c.L - 1 && p.Time < c.R + 1)).ToList();
-                    foreach (var c in chosen) merged.AddRange(c.Grid.Where(p => p.Time > c.L - 1 && p.Time < c.R + 1));
-                    chosenScore = GridAgreement.Score(reference, BeatGrid.Sort(merged), end).AlignedF10;
-                }
+                if (chosen.Count > 0) chosenScore = GridAgreement.Score(reference, PreMergeLines.Restore(normal, unmerged, end, beat, peaks), end).AlignedF10;
                 rows.Add((song, normal.Length, patches.Count, baseScore, best, chosenScore, chosen.Count, chosenGood));
             }
             catch (Exception ex) when (ex is IOException or FormatException or ArgumentException or InvalidOperationException) { }
@@ -549,54 +541,4 @@ public static class AutoTimeChecks
         return 0;
     }
 
-    /// <summary>Every patch of <paramref name="normal"/> with <paramref name="unmerged"/> between two agreeing beats
-    /// (each next to another agreeing beat), as (left anchor, right anchor, patched grid).</summary>
-    internal static List<(double L, double R, TimingPoint[] Grid)> Patches(TimingPoint[] normal, TimingPoint[] unmerged, double end)
-    {
-        var nb = GridAgreement.Beats(normal, Math.Min(normal[0].Time, unmerged[0].Time), end);
-        var ub = GridAgreement.Beats(unmerged, unmerged[0].Time, end);
-        double? Match(List<double> beats, double t)
-        {
-            int i = beats.BinarySearch(t); if (i < 0) i = ~i;
-            double? best = null;
-            foreach (int j in new[] { i - 1, i }) if (j >= 0 && j < beats.Count && Math.Abs(beats[j] - t) <= 10 && (best is null || Math.Abs(beats[j] - t) < Math.Abs(best.Value - t))) best = beats[j];
-            return best;
-        }
-        var matched = nb.Select(t => Match(ub, t)).ToArray();
-        var anchors = Enumerable.Range(0, nb.Count).Where(i => matched[i] is not null && ((i > 0 && matched[i - 1] is not null) || (i + 1 < nb.Count && matched[i + 1] is not null))).ToList();
-        var patches = new List<(double, double, TimingPoint[])>();
-        for (int a = 0; a + 1 < anchors.Count; a++)
-        {
-            int i = anchors[a], j = anchors[a + 1];
-            double l = nb[i], r = nb[j];
-            bool differs = j > i + 1 || ub.Any(t => t > l + 10 && t < r - 10);
-            if (!differs) continue;
-            double lu = matched[i]!.Value;
-            var inside = unmerged.Where(p => p.Time > lu + 1 && p.Time < r - 1).ToList();
-            var at = unmerged.Last(p => p.Time <= lu + 1);
-            var grid = normal.Where(p => p.Time < lu - 1).ToList();
-            grid.Add(new TimingPoint(lu, at.BeatLength));
-            grid.AddRange(inside);
-            grid.Add(new TimingPoint(r, normal.Last(p => p.Time <= r + 1).BeatLength));
-            grid.AddRange(normal.Where(p => p.Time > r + 1));
-            var sorted = BeatGrid.Sort(grid);
-            // A new gap under half the shorter adjacent beat is not a legal join.
-            bool legal = sorted.Zip(sorted.Skip(1)).All(x => x.Second.Time - x.First.Time >= Math.Min(x.First.BeatLength, x.Second.BeatLength) / 2);
-            if (legal) patches.Add((lu, r, sorted));
-        }
-        return patches;
-    }
-
-    private static double Support(IReadOnlyList<TimingPoint> grid, float[] beat, double a, double b)
-    {
-        var beats = GridAgreement.Beats(grid, a, b);
-        double Peak(double t) { int f = (int)Math.Round(t / 10); double m = 0; for (int q = f - 1; q <= f + 1; q++) if (q >= 0 && q < beat.Length) m = Math.Max(m, beat[q]); return m; }
-        return beats.Count == 0 ? 0 : beats.Average(Peak);
-    }
-
-    private static double PeakShare(IReadOnlyList<TimingPoint> grid, double[] peaks, double a, double b)
-    {
-        var inside = peaks.Where(t => t >= a && t < b).ToList();
-        return inside.Count == 0 ? 0 : inside.Count(t => GridAgreement.Nearest(grid, t, 1) <= 10) / (double)inside.Count;
-    }
 }
