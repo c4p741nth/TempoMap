@@ -1334,7 +1334,7 @@ public sealed partial class EditorViewModel : ObservableObject, IDisposable
         ModeCandidates = found;
         selectedModeCandidate = found.FirstOrDefault(c => c.Mode == NormalMode) ?? found[0];
         OnPropertyChanged(nameof(SelectedModeCandidate));
-        Status = CompareSummary(selectedModeCandidate) + " " + Status;
+        ShowCandidate(selectedModeCandidate); // the row shown first looks as it will when chosen again
     }
 
     private void ShowCandidate(ModeCandidate candidate)
@@ -1346,7 +1346,8 @@ public sealed partial class EditorViewModel : ObservableObject, IDisposable
             int beats = int.Parse(candidate.Mode.Split(' ')[1], Invariant);
             note = DriftNote(beats); arrange = DriftArrange(beats);
         }
-        CancelDrag(); Proposal = null; MultiProposal = null; ProposalOffsetText = "";
+        // A BPM typed into the proposal shown before is dropped with it, so it does not lock the next Auto-time unseen.
+        CancelDrag(); Proposal = null; MultiProposal = null; ProposalOffsetText = ""; LockedBpmText = "";
         ShowDetection(candidate.Detection, note, arrange, oneLineAsSingle: candidate.Mode == NormalMode);
         Status = CompareSummary(candidate) + " " + Status;
     }

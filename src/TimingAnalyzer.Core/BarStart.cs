@@ -95,8 +95,8 @@ public static class BarStart
     /// E64). At a tempo change the first beat of the new tempo is often also the old grid's next beat, so the analyzer may put
     /// the new line a beat late, or a beat early in the gap before it (a beat where no music is); the beats stay right, but
     /// the section's bar lines are a beat off. A line moves only by one beat, only when the downbeat head over the section
-    /// prefers that phase (as <see cref="BeatsToBarStart"/>), and only when no heard beat is lost: a beat the move takes away
-    /// must be one the beat head does not hear, or sit within 10 ms of the beat it adds, and a beat it adds must be heard.</para>
+    /// prefers that phase (as <see cref="BeatsToBarStart"/>), and only when no heard beat is lost: every beat the beat head
+    /// hears keeps a heard beat within its hearing window (±3 frames), and every beat the move adds is heard.</para>
     /// </summary>
     /// <param name="beat">The beat model's beat activation (100 fps).</param>
     /// <param name="downbeat">Its downbeat activation (100 fps).</param>
@@ -140,23 +140,27 @@ public static class BarStart
 
         double moved = line.TimeMs + shift * length;
         if (moved <= previous.TimeMs + prevLength) return 0;
-        // The beats around the change with the line where it is and where it would go; beats within the hearing window
-        // (the head's ±3 frames) of each other are the same beat.
+        // The beats around the change with the line's grid from its beat `first` (0 where it is, the shift where it would
+        // go); counted by index, as a time divided back by the beat length can round past a whole beat.
         double from = line.TimeMs - 2 * Math.Max(length, prevLength), to = line.TimeMs + 2 * Math.Max(length, prevLength);
-        List<double> Composite(double boundary)
+        List<double> Composite(int first)
         {
+            double boundary = line.TimeMs + first * length;
             var beats = new List<double>();
-            for (double k = Math.Ceiling((from - previous.TimeMs) / prevLength); previous.TimeMs + k * prevLength < Math.Min(boundary, to); k++) beats.Add(previous.TimeMs + k * prevLength);
-            for (double k = Math.Ceiling((Math.Max(boundary, from) - line.TimeMs) / length); line.TimeMs + k * length < to; k++) beats.Add(line.TimeMs + k * length);
+            for (double k = Math.Ceiling((from - previous.TimeMs) / prevLength); previous.TimeMs + k * prevLength < boundary - SameBeatMs; k++) beats.Add(previous.TimeMs + k * prevLength);
+            for (int k = first; line.TimeMs + k * length < to; k++) beats.Add(line.TimeMs + k * length);
             return beats;
         }
-        bool Heard(double ms) => Peak(beat, ms, SameBeatFrames) > BeatModelTiming.Threshold;
-        var before = Composite(line.TimeMs);
-        var after = Composite(moved);
-        bool Near(List<double> grid, double t) => grid.Any(g => Math.Abs(g - t) <= SameBeatFrames * 1000 / Fps);
-        return before.Where(t => !Near(after, t)).All(t => !Heard(t)) && after.Where(t => !Near(before, t)).All(Heard) ? shift : 0;
+        bool Heard(double ms) => Peak(beat, ms, HearingFrames) > BeatModelTiming.Threshold;
+        var before = Composite(0);
+        var after = Composite(shift);
+        // A heard beat gives way only to a heard beat this close; a beat the move adds must be heard.
+        bool Kept(double t) => after.Any(g => Math.Abs(g - t) <= SameBeatMs && Heard(g));
+        return before.Where(Heard).All(Kept) && after.Where(t => !before.Any(g => Math.Abs(g - t) <= SameBeatMs)).All(Heard) ? shift : 0;
     }
 
-    /// <summary>Beats this many model frames apart or less count as one beat in <see cref="SectionShift"/>.</summary>
-    private const int SameBeatFrames = 3;
+    /// <summary>A beat is heard when the beat head peaks within this many frames of it.</summary>
+    private const int HearingFrames = 3;
+    /// <summary>Beats this close (the hearing window) are one beat in <see cref="SectionShift"/>.</summary>
+    private const double SameBeatMs = HearingFrames * 1000 / Fps;
 }

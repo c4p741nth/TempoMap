@@ -175,4 +175,35 @@ public class EdgeBarTests
         Assert.Equal(0, BarStart.SectionShift(beat, new float[down.Length], new TimingSection(0, 150), new TimingSection(early, 180), end));
         Assert.Equal(0, BarStart.SectionShift(beat, down, new TimingSection(0, 150), new TimingSection(early, 180), early + 10 * 60000 / 180.0));
     }
+
+    /// <summary>Beats of <paramref name="bpm"/> from <paramref name="startMs"/> (inclusive) to <paramref name="endMs"/> (exclusive), stepping by <paramref name="every"/> beats.</summary>
+    private static IEnumerable<double> Grid(double startMs, double bpm, double endMs, int every = 1)
+    {
+        for (int k = 0; startMs + k * 60000 / bpm < endMs; k += every) yield return startMs + k * 60000 / bpm;
+    }
+
+    [Fact]
+    public void AMoveIsJudgedOnTheBeatItAddsWhateverTheRoundingOfTheLineTimes()
+    {
+        // Codex review of E64, finding 1: 9990 ms at 170 BPM moved back one beat lands where nothing is heard.
+        double line = 9990, length = 60000 / 170.0, end = line + 25 * length;
+        var beat = Activation(Grid(0, 120, 9600).Concat(Grid(line + length, 170, end)), end + 1000);
+        var down = Activation(Grid(line + 3 * length, 170, end, 4), end + 1000);
+        Assert.Equal(0, BarStart.SectionShift(beat, down, new TimingSection(0, 120), new TimingSection(line, 170), end));
+        // The other rounding direction: a 180 BPM line one beat before the change at 10 000 ms moves onto it.
+        line = 10000 - 60000 / 180.0; end = 10000 + 60 * 60000 / 180.0;
+        beat = Activation(Grid(0, 120, 10000).Concat(Grid(10000, 180, end)), end + 1000);
+        down = Activation(Grid(10000, 180, end, 4), end + 1000);
+        Assert.Equal(1, BarStart.SectionShift(beat, down, new TimingSection(0, 120), new TimingSection(line, 180), end));
+    }
+
+    [Fact]
+    public void AHeardBeatIsNotTradedForAnUnheardOneTwentyMillisecondsAway()
+    {
+        // Codex review of E64, finding 2: the line's heard beat (9960 ms) would give way to the 120 BPM grid's 10 000 ms.
+        double end = 9980 + 30 * 400.0;
+        var beat = Activation(Grid(0, 120, 9600).Append(9960).Concat(Grid(10380, 150, end)), end + 1000);
+        var down = Activation(Grid(10380, 150, end, 4), end + 1000);
+        Assert.Equal(0, BarStart.SectionShift(beat, down, new TimingSection(0, 120), new TimingSection(9980, 150), end));
+    }
 }

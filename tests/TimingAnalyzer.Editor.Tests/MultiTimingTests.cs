@@ -231,6 +231,37 @@ public class MultiTimingTests
     }
 
     [Fact]
+    public async Task CompareAllShowsEveryRowTheSameWayAndAChoiceDropsATypedBpm()
+    {
+        var vm = await Loaded(new TimingPoint(0, 500));
+        Task<TimingDetection> Single(AudioContent a, TimingRequest r) => Task.FromResult(new TimingDetection(120, 0, null, 0, null));
+        Task<MultiTimingDetection> Multi(AudioContent a) => Task.FromResult(new MultiTimingDetection([]));
+        Task<MultiTimingDetection> Drift(AudioContent a, int beats) => Task.FromResult(new MultiTimingDetection([]));
+        var normal = new ModeCandidate(EditorViewModel.NormalMode, new MultiTimingDetection([new TimingPoint(0, 500)]), 0.9);
+        var drift = new ModeCandidate("Drift 4 beats", new MultiTimingDetection([new TimingPoint(0, 500), new TimingPoint(2000, 499)]), 0.8);
+        var calls = new List<IReadOnlyList<ModeCandidate>> { new[] { normal, drift } };
+
+        // Codex review of E62, finding 3: a BPM typed into Normal's proposal must not stay behind as a hidden lock.
+        await vm.AutoTimeAsync(Single, Multi, Drift, null, _ => Task.FromResult(calls[^1]));
+        vm.AnalysisBpmText = "130";
+        vm.SelectedModeCandidate = drift;
+        vm.SelectedModeCandidate = normal;
+        Assert.Equal("120", vm.AnalysisBpmText);
+        Assert.Equal("", vm.LockedBpmText);
+
+        // Finding 4: when Normal found nothing, the row shown first is shown as choosing it would show it (Drift 1's bars).
+        var drift1 = new ModeCandidate("Drift 1 beat", new MultiTimingDetection([new TimingPoint(0, 500), new TimingPoint(500, 501), new TimingPoint(1001, 502)]), 0.7);
+        calls.Add([drift1, drift]);
+        await vm.AutoTimeAsync(Single, Multi, Drift, null, _ => Task.FromResult(calls[^1]));
+        Assert.Same(drift1, vm.SelectedModeCandidate);
+        var first = vm.MultiProposal!.Sections;
+        vm.SelectedModeCandidate = drift;
+        vm.SelectedModeCandidate = drift1;
+        Assert.Equal(first, vm.MultiProposal!.Sections);
+        Assert.Contains(first, p => p.OmitsFirstBarline);
+    }
+
+    [Fact]
     public async Task OneAutoTimeButtonPicksThePathFromTheBpmBoxAndTheMode()
     {
         var vm = await Loaded(new TimingPoint(0, 500));

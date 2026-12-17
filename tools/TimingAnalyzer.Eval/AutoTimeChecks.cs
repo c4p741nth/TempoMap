@@ -353,23 +353,27 @@ public static class AutoTimeChecks
                 var audio = AudioContent.Create(decoded.Mono, (int)decoded.Rate);
                 using var core = new CoreTiming { AlignToEdge = false, StartOnBar = false };
                 var modes = core.CompareModes(audio, EditorViewModel.DriftBeatChoices).Where(c => c.Agreement is not null)
-                    .Select(c => (c.Mode, c.Agreement!.Value, GridAgreement.Score(reference, BeatGrid.Sort(c.Detection.Sections), audio.DurationMs).AlignedF10,
+                    .Select(c => (c.Mode, c.Agreement!.Value, GridAgreement.Score(reference, MultiTimingProposal.FromDetection(c.Detection).Sections, audio.DurationMs).AlignedF10,
                         c.Detection.Sections.Count)).ToArray();
                 if (modes.Any(m => m.Mode == EditorViewModel.NormalMode)) rows.Add((song, modes));
             }
             catch (Exception ex) when (ex is IOException or FormatException or ArgumentException or InvalidOperationException) { }
         });
+        if (rows.IsEmpty) { Console.Error.WriteLine("No song had both a map and a Normal estimate (is Models/beatnet.onnx there?)."); return 1; }
         // Every answer, for analysis beyond the summary below.
         File.WriteAllLines("modes-rows.tsv", rows.SelectMany(r => r.Modes.Select(m => F($"{r.Song.Set}\t{r.Song.Split}\t{r.Song.Name}\t{m.Mode}\t{m.Est:0.0000}\t{m.True:0.0000}\t{m.Lines}"))));
         var names = rows.SelectMany(r => r.Modes.Select(m => m.Mode)).Distinct().OrderBy(m => m == EditorViewModel.NormalMode ? 0 : m == EditorViewModel.BeatModelMode ? 1 : 2)
             .ThenBy(m => m.Length).ThenBy(m => m, StringComparer.Ordinal).ToList();
-        double TrueOf((string Mode, double Est, double True, int Lines)[] modes, string name) => modes.FirstOrDefault(m => m.Mode == name).True;
+        double TrueOf((string Mode, double Est, double True, int Lines)[] modes, string name) => modes.First(m => m.Mode == name).True;
+        // A mode that gave no answer on a song is left out of that mode's mean (n per mode is printed below).
+        string MeanOf(IEnumerable<(EvalSong Song, (string Mode, double Est, double True, int Lines)[] Modes)> set, string name) =>
+            set.Where(r => r.Modes.Any(m => m.Mode == name)).Select(r => TrueOf(r.Modes, name)).DefaultIfEmpty(double.NaN).Average() is var v && double.IsNaN(v) ? "-" : v.ToString("0.000", Inv);
         double Normal((EvalSong Song, (string Mode, double Est, double True, int Lines)[] Modes) r) => TrueOf(r.Modes, EditorViewModel.NormalMode);
         double Pick((EvalSong Song, (string Mode, double Est, double True, int Lines)[] Modes) r) => r.Modes.MaxBy(m => m.Est).True;
         Console.WriteLine("aligned F10 against the maps; pick = the mode with the highest estimate; best = the best mode in hindsight");
         Console.WriteLine("set split   n   " + string.Join(" ", names.Select(n => n.Replace("Drift ", "D").Replace(" beats", "").Replace(" beat", "").PadLeft(10))) + "       pick       best");
         foreach (var g in rows.GroupBy(r => (r.Song.Set, r.Song.Split)).OrderBy(g => g.Key.Set).ThenBy(g => g.Key.Split))
-            Console.WriteLine(F($"{g.Key.Set,-3} {g.Key.Split,-5} {g.Count(),3}   ") + string.Join(" ", names.Select(n => F($"{g.Average(r => TrueOf(r.Modes, n)),10:0.000}"))) +
+            Console.WriteLine(F($"{g.Key.Set,-3} {g.Key.Split,-5} {g.Count(),3}   ") + string.Join(" ", names.Select(n => MeanOf(g, n).PadLeft(10))) +
                 F($" {g.Average(Pick),10:0.000} {g.Average(r => r.Modes.Max(m => m.True)),10:0.000}"));
         var pairs = rows.SelectMany(r => r.Modes).ToList();
         Console.WriteLine(F($"{rows.Count} songs, {pairs.Count} answers: correlation of estimate and aligned F10 {Correlation(pairs.Select(p => p.Est).ToList(), pairs.Select(p => p.True).ToList()):0.000}"));
@@ -440,10 +444,11 @@ public static class AutoTimeChecks
             {
                 if (Math.Abs(p.Bpm / r.Bpm - 1) > 0.01) continue;
                 double d = (p.Time - shiftMs - r.Time) / r.BeatLength;
-                if (Math.Abs(d) <= 4.5 && (double.IsNaN(best) || Math.Abs(d) < Math.Abs(best))) best = d;
+                // Only a line on a whole beat of the change (within 10 ms) counts; a nearer line half a beat off does not hide it.
+                if (Math.Abs(d) <= 4.5 && Math.Abs(d - Math.Round(d)) * r.BeatLength <= 10 && (double.IsNaN(best) || Math.Abs(d) < Math.Abs(best))) best = d;
             }
-            double beats = Math.Round(best), ms = Math.Abs(best - beats) * r.BeatLength;
-            counts[double.IsNaN(best) || ms > 10 ? 4 : beats == 0 ? 0 : beats == -1 ? 1 : beats == 1 ? 2 : 3]++;
+            double beats = Math.Round(best);
+            counts[double.IsNaN(best) ? 4 : beats == 0 ? 0 : beats == -1 ? 1 : beats == 1 ? 2 : 3]++;
         }
         return counts;
     }

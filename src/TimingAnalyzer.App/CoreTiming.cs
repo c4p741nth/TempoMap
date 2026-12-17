@@ -192,7 +192,7 @@ public sealed class CoreTiming : IDisposable
         var peaks = BeatModelTiming.Beats(h.Beat);
         if (peaks.Length < 8) return null;
         var reference = peaks.Zip(peaks.Skip(1), (a, b) => new TimingPoint(a, b - a)).ToList();
-        return GridAgreement.Score(reference, lines, peaks[^1]).AlignedF10;
+        return GridAgreement.Score(reference, lines, peaks[^1] + 1).AlignedF10; // the last peak counts too
     }
 
     /// <summary>
@@ -208,8 +208,9 @@ public sealed class CoreTiming : IDisposable
         var modes = new List<(string Mode, MultiTimingDetection Detection)> { (EditorViewModel.NormalMode, DetectMulti(audio)) };
         if (Heads(audio) is not null) modes.Add((EditorViewModel.BeatModelMode, DetectBeatModel(audio)));
         foreach (int beats in driftBeats) modes.Add((EditorViewModel.DriftMode(beats), DetectDrift(audio, beats)));
-        return modes.Where(m => m.Detection.Sections.Count > 0)
-            .Select(m => new ModeCandidate(m.Mode, m.Detection, ModelAgreement(audio, m.Detection.Sections) is { } a
+        // Scored at osu! precision, as Apply will write the lines.
+        return modes.Where(m => m.Detection.Sections.Count > 0 && m.Detection.Error is null)
+            .Select(m => new ModeCandidate(m.Mode, m.Detection, ModelAgreement(audio, MultiTimingProposal.FromDetection(m.Detection).Sections) is { } a
                 ? Math.Max(0, a - (m.Mode == EditorViewModel.BeatModelMode ? BeatModelSelfBias : 0)) : null))
             .OrderByDescending(c => c.Agreement ?? -1).ToList();
     }
