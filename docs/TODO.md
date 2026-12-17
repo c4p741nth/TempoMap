@@ -68,7 +68,7 @@ Nothing open. T1-T6 done, parity 45/45 (rechecked 2026-10-18).
 - [x] E65 restore pre-merge lines: in Normal (E68).
 - [x] Check drift against the beat head (E69, `timing-eval drift-check`). Keep drift manual.
 - [ ] Investigate the eight model lines on Rebellious exorcist (B tune) and the offset on My Dearest before enabling automatic drift.
-- [ ] FLAC does not open on Linux (BASS error 41); File → Convert audio to Ogg is the workaround.
+- [x] Open FLAC directly on Linux x64 with BASSFLAC (E70). See [native file setup](AUDIO-IMPORT.md#flac-on-linux-x64).
 - [ ] Automatic choice from the list fails the ship rule only on B tune (0.977 → 0.949 on the E67 metric); a guard for single-tempo songs would be needed first.
 
 ## Phase 2 multi-BPM (`PHASE2-STATUS.md`)

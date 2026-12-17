@@ -14,6 +14,28 @@ Timing files are written to a same-directory temporary file, flushed, then atomi
 existing destination is backed up once per editing session. An existing `.osu.bak` is never overwritten:
 later sessions use a distinct timestamped backup. Save errors leave the prior target intact.
 
+## FLAC on Linux x64
+
+The Linux build opens original `.flac` files for analysis and playback through [BASSFLAC](https://www.un4seen.com/bass.html).
+Keep `libbassflac.so` beside `libbass.so` in the app directory. Restart TempoMap after adding the plugin.
+
+For a fresh source checkout, stage the native files once before running `tools/run-linux.sh` or publishing with
+`-r linux-x64`. The following example uses the Arch Linux location of the libFLAC licence. On other distributions,
+use the corresponding Xiph licence file. The checksum pins the tested BASSFLAC 2.4.6.1 archive.
+
+```sh
+set -e
+dir=artifacts/bassflac/linux-x64
+mkdir -p "$dir"
+curl -fsSL https://www.un4seen.com/files/bassflac24-linux.zip -o artifacts/bassflac/bassflac24-linux.zip
+echo '3b42ca51bc5376576314f3cae6d7ea419610d56e254591bf988987a7eafb2861  artifacts/bassflac/bassflac24-linux.zip' | sha256sum -c -
+unzip -j artifacts/bassflac/bassflac24-linux.zip libs/x86_64/libbassflac.so bassflac.txt -d "$dir"
+cp /usr/share/licenses/flac/COPYING.Xiph "$dir/"
+```
+
+`Directory.Build.targets` copies the staged files to Linux x64 executables during build and publish.
+The files stay local. Without the plugin, other audio formats still work and opening a FLAC explains what is missing.
+
 ## Optional Ogg conversion
 
 Use the separate conversion command when you want a new Ogg. Choose its output filename, sample rate

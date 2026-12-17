@@ -28,6 +28,9 @@ Status values: `todo`, `in-progress`, `done`, `blocked`.
 
 ## Last stop
 
+- 2026-12-17 · Codex · E70 Linux FLAC verified on base d6eee76. Audio and build changes only.
+  Core and parity fixtures are unchanged. See [Linux FLAC setup](AUDIO-IMPORT.md#flac-on-linux-x64).
+
 - 2026-12-17 · Codex · E69 measured on base 2110bf6. The drift check stays in eval.
   Core passed 46/46. No port or parity fixture changes. See [E69 checks](PHASE1-STATUS.md#e69-checks).
 
