@@ -739,7 +739,7 @@ if (args.Length >= 2 && args[0] == "range-section")
     }
     return 0;
 }
-if (args.Length >= 2 && args[0] is "edge-lag" or "phase" or "bar-start" or "octave-beat" or "normal-variants" or "auto-time" or "modes" or "line-position")
+if (args.Length >= 2 && args[0] is "edge-lag" or "phase" or "bar-start" or "octave-beat" or "normal-variants" or "auto-time" or "modes" or "line-position" or "sections-on-bar")
 {
     // The measurements behind docs/PHASE1-STATUS.md E43-E44 (AutoTimeChecks.cs): timing-eval <check> <songs.tsv>...
     var lists = args.Skip(1).ToList();
@@ -752,6 +752,7 @@ if (args.Length >= 2 && args[0] is "edge-lag" or "phase" or "bar-start" or "octa
         "auto-time" => AutoTimeChecks.AutoTime(lists),
         "modes" => AutoTimeChecks.Modes(lists),
         "line-position" => AutoTimeChecks.LinePosition(lists),
+        "sections-on-bar" => AutoTimeChecks.SectionsOnBar(lists),
         _ => AutoTimeChecks.NormalVariants(lists),
     };
 }

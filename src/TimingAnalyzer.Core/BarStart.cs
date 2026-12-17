@@ -89,4 +89,74 @@ public static class BarStart
 
     /// <summary>The first red line moved by <paramref name="beats"/> whole beats along its own grid.</summary>
     public static TimingSection Move(TimingSection first, int beats) => first with { TimeMs = first.TimeMs + beats * 60000 / first.Bpm };
+
+    /// <summary>
+    /// <para>The red lines after the first, each moved one beat onto a bar start where the model says so (docs/PHASE1-STATUS.md
+    /// E64). At a tempo change the first beat of the new tempo is often also the old grid's next beat, so the analyzer may put
+    /// the new line a beat late, or a beat early in the gap before it (a beat where no music is); the beats stay right, but
+    /// the section's bar lines are a beat off. A line moves only by one beat, only when the downbeat head over the section
+    /// prefers that phase (as <see cref="BeatsToBarStart"/>), and only when no heard beat is lost: a beat the move takes away
+    /// must be one the beat head does not hear, or sit within 10 ms of the beat it adds, and a beat it adds must be heard.</para>
+    /// </summary>
+    /// <param name="beat">The beat model's beat activation (100 fps).</param>
+    /// <param name="downbeat">Its downbeat activation (100 fps).</param>
+    public static IReadOnlyList<TimingSection> AlignLaterSections(IReadOnlyList<TimingSection> sections, float[] beat, float[] downbeat, double songEndMs)
+    {
+        var lines = sections.ToList();
+        for (int k = 1; k < lines.Count; k++)
+        {
+            double end = k + 1 < lines.Count ? lines[k + 1].TimeMs : songEndMs;
+            int shift = SectionShift(beat, downbeat, lines[k - 1], lines[k], end);
+            if (shift != 0) lines[k] = Move(lines[k], shift);
+        }
+        return lines;
+    }
+
+    /// <summary>Whole beats (-1, 0 or +1) to move <paramref name="line"/>, the red line after <paramref name="previous"/>; see <see cref="AlignLaterSections"/>.</summary>
+    public static int SectionShift(float[] beat, float[] downbeat, TimingSection previous, TimingSection line, double sectionEndMs)
+    {
+        double length = 60000 / line.Bpm, prevLength = 60000 / previous.Bpm;
+        if (!(length > 0) || !(prevLength > 0)) return 0;
+        int beats = (int)Math.Floor((sectionEndMs - line.TimeMs) / length);
+        if (beats < MinBeats + 1) return 0;
+        double Peak(float[] activation, double ms, int frames)
+        {
+            int f = (int)Math.Round(ms / (1000 / Fps));
+            double peak = 0;
+            for (int q = Math.Max(0, f - frames); q <= f + frames && q < activation.Length; q++) peak = Math.Max(peak, activation[q]);
+            return peak;
+        }
+        var score = new double[BeatsPerBar];
+        var count = new int[BeatsPerBar];
+        for (int k = 0; k < Math.Min(beats, PhaseBeats); k++) { score[k % BeatsPerBar] += Peak(downbeat, line.TimeMs + k * length, 4); count[k % BeatsPerBar]++; }
+        int best = 0;
+        for (int p = 1; p < BeatsPerBar; p++) if (score[p] / count[p] > score[best] / count[best]) best = p;
+        double bestMean = score[best] / count[best];
+        double second = Enumerable.Range(0, BeatsPerBar).Where(p => p != best).Max(p => score[p] / count[p]);
+        if (bestMean < MinDownbeat || bestMean < MinMargin * second) return 0;
+        // Bars start one beat later (phase 1) or one earlier (phase 3); two beats off has no direction to prefer.
+        int shift = best == 1 ? 1 : best == BeatsPerBar - 1 ? -1 : 0;
+        if (shift == 0) return 0;
+
+        double moved = line.TimeMs + shift * length;
+        if (moved <= previous.TimeMs + prevLength) return 0;
+        // The beats around the change with the line where it is and where it would go; beats within the hearing window
+        // (the head's ±3 frames) of each other are the same beat.
+        double from = line.TimeMs - 2 * Math.Max(length, prevLength), to = line.TimeMs + 2 * Math.Max(length, prevLength);
+        List<double> Composite(double boundary)
+        {
+            var beats = new List<double>();
+            for (double k = Math.Ceiling((from - previous.TimeMs) / prevLength); previous.TimeMs + k * prevLength < Math.Min(boundary, to); k++) beats.Add(previous.TimeMs + k * prevLength);
+            for (double k = Math.Ceiling((Math.Max(boundary, from) - line.TimeMs) / length); line.TimeMs + k * length < to; k++) beats.Add(line.TimeMs + k * length);
+            return beats;
+        }
+        bool Heard(double ms) => Peak(beat, ms, SameBeatFrames) > BeatModelTiming.Threshold;
+        var before = Composite(line.TimeMs);
+        var after = Composite(moved);
+        bool Near(List<double> grid, double t) => grid.Any(g => Math.Abs(g - t) <= SameBeatFrames * 1000 / Fps);
+        return before.Where(t => !Near(after, t)).All(t => !Heard(t)) && after.Where(t => !Near(before, t)).All(Heard) ? shift : 0;
+    }
+
+    /// <summary>Beats this many model frames apart or less count as one beat in <see cref="SectionShift"/>.</summary>
+    private const int SameBeatFrames = 3;
 }

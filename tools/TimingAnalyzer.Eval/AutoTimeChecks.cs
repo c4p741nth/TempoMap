@@ -447,4 +447,44 @@ public static class AutoTimeChecks
         }
         return counts;
     }
+    /// <summary>
+    /// Normal with and without <see cref="CoreTiming.SectionsOnBar"/> (docs/PHASE1-STATUS.md E64): aligned F10 per set and
+    /// where the red line of each of the maps' tempo changes sits (<see cref="LinePosition"/>'s classes).
+    /// </summary>
+    public static int SectionsOnBar(IEnumerable<string> lists)
+    {
+        var rows = new ConcurrentBag<(EvalSong Song, double[] Aligned, int[][] Counts, int[] Lines)>();
+        Parallel.ForEach(Songs(lists), new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) }, song =>
+        {
+            try
+            {
+                var reference = BeatGrid.Sort(OsuFile.Load(song.Reference).RedLines);
+                var decoded = AudioDecoder.Read(song.Audio);
+                var audio = AudioContent.Create(decoded.Mono, (int)decoded.Rate);
+                using var core = new CoreTiming { AlignToEdge = false, StartOnBar = false };
+                var aligned = new double[2]; var counts = new int[2][]; var lines = new int[2];
+                for (int v = 0; v < 2; v++)
+                {
+                    core.SectionsOnBar = v == 1;
+                    var predicted = BeatGrid.Sort(core.DetectMulti(audio).Sections);
+                    if (predicted.Length == 0) return;
+                    var score = GridAgreement.Score(reference, predicted, audio.DurationMs);
+                    aligned[v] = score.AlignedF10; counts[v] = LineOffsets(reference, predicted, score.ShiftMs); lines[v] = predicted.Length;
+                }
+                rows.Add((song, aligned, counts, lines));
+            }
+            catch (Exception ex) when (ex is IOException or FormatException or ArgumentException or InvalidOperationException) { }
+        });
+        Console.WriteLine("set split   n   aligned off -> on    on it / 1 early / 1 late / 2-4 off / missing: off -> on");
+        foreach (var g in rows.GroupBy(r => (r.Song.Set, r.Song.Split)).OrderBy(g => g.Key.Set).ThenBy(g => g.Key.Split))
+        {
+            string Counts(int v) => string.Join(" / ", Enumerable.Range(0, 5).Select(i => g.Sum(r => r.Counts[v][i]).ToString(Inv)));
+            Console.WriteLine(F($"{g.Key.Set,-3} {g.Key.Split,-5} {g.Count(),3}   {g.Average(r => r.Aligned[0]):0.0000} -> {g.Average(r => r.Aligned[1]):0.0000}    {Counts(0)} -> {Counts(1)}"));
+        }
+        var changed = rows.Where(r => !r.Counts[0].SequenceEqual(r.Counts[1]) || Math.Abs(r.Aligned[0] - r.Aligned[1]) > 1e-9).OrderBy(r => r.Aligned[1] - r.Aligned[0]).ToList();
+        Console.WriteLine(F($"{changed.Count} of {rows.Count} songs changed; red-line counts equal on every song: {rows.All(r => r.Lines[0] == r.Lines[1])}"));
+        foreach (var r in changed)
+            Console.WriteLine(F($"     {r.Song.Set} {r.Song.Split} aligned {r.Aligned[0]:0.000} -> {r.Aligned[1]:0.000}  on it {r.Counts[0][0]} -> {r.Counts[1][0]}, 1 off {r.Counts[0][1] + r.Counts[0][2]} -> {r.Counts[1][1] + r.Counts[1][2]}  {r.Song.Name}"));
+        return 0;
+    }
 }

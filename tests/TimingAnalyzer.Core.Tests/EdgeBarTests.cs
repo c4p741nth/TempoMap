@@ -125,4 +125,54 @@ public class EdgeBarTests
         Assert.Equal(0, BarStart.BeatsToBarStart(envelope, new float[6000], new TimingSection(0, 120), 60000)); // no downbeat evidence
         Assert.Equal(0, BarStart.BeatsToBarStart(new double[60000], Downbeats(0, 60000), new TimingSection(0, 120), 60000)); // no onsets
     }
+
+    // ---- Later sections on a bar start (E64) ----
+
+    /// <summary>A 100 fps activation with a peak at each time.</summary>
+    private static float[] Activation(IEnumerable<double> times, double lengthMs)
+    {
+        var f = new float[(int)(lengthMs / 10)];
+        foreach (double t in times)
+            for (int i = -1; i <= 1; i++) { int frame = (int)Math.Round(t / 10) + i; if (frame >= 0 && frame < f.Length) f[frame] = Math.Max(f[frame], i == 0 ? 0.9f : 0.45f); }
+        return f;
+    }
+
+    /// <summary>60 beats at <paramref name="oldBpm"/> from 0, then 60 at <paramref name="newBpm"/> from the change; bars of 4 from each start.</summary>
+    private static (float[] Beat, float[] Downbeat, double Change, double End) TempoChange(double oldBpm, double newBpm, params double[] extraBeats)
+    {
+        double oldLength = 60000 / oldBpm, newLength = 60000 / newBpm, change = 60 * oldLength, end = change + 60 * newLength;
+        var beats = Enumerable.Range(0, 60).Select(k => k * oldLength).Concat(Enumerable.Range(0, 60).Select(k => change + k * newLength)).ToList();
+        var bars = beats.Where((_, i) => i % 4 == 0);
+        return (Activation(beats.Concat(extraBeats), end + 1000), Activation(bars, end + 1000), change, end);
+    }
+
+    [Fact]
+    public void ALaterLineABeatEarlyInTheGapOrABeatLateMovesOntoTheBarStart()
+    {
+        // Speed-up 150 -> 180: the analyzer's line one 180 beat before the change, where no music is: +1.
+        var (beat, down, change, end) = TempoChange(150, 180);
+        var early = new TimingSection(change - 60000 / 180.0, 180);
+        Assert.Equal(1, BarStart.SectionShift(beat, down, new TimingSection(0, 150), early, end));
+        var aligned = BarStart.AlignLaterSections([new TimingSection(0, 150), early], beat, down, end);
+        Assert.Equal(change, aligned[1].TimeMs, 6);
+        Assert.Equal(new TimingSection(0, 150), aligned[0]);
+
+        // Slow-down 174 -> 168: the first 168 beat is also the 174 grid's next beat, and the line came a beat late: -1.
+        (beat, down, change, end) = TempoChange(174, 168);
+        Assert.Equal(-1, BarStart.SectionShift(beat, down, new TimingSection(0, 174), new TimingSection(change + 60000 / 168.0, 168), end));
+    }
+
+    [Fact]
+    public void ALaterLineOnTheBarStartOrWhereAMoveWouldLoseAHeardBeatStays()
+    {
+        var (beat, down, change, end) = TempoChange(150, 180);
+        Assert.Equal(0, BarStart.SectionShift(beat, down, new TimingSection(0, 150), new TimingSection(change, 180), end));
+        // A fill heard at the early line's beat: moving it would drop that beat.
+        double early = change - 60000 / 180.0;
+        (beat, down, change, end) = TempoChange(150, 180, early);
+        Assert.Equal(0, BarStart.SectionShift(beat, down, new TimingSection(0, 150), new TimingSection(early, 180), end));
+        // No downbeat evidence, and a section too short to judge.
+        Assert.Equal(0, BarStart.SectionShift(beat, new float[down.Length], new TimingSection(0, 150), new TimingSection(early, 180), end));
+        Assert.Equal(0, BarStart.SectionShift(beat, down, new TimingSection(0, 150), new TimingSection(early, 180), early + 10 * 60000 / 180.0));
+    }
 }
