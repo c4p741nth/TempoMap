@@ -100,10 +100,47 @@ commit it with that task. A new run resumes from the first task that is not `don
 | E94–E97 Fractional ramps and attack timing | done | base ece8956 | Normal fits gradual changes locally. Hits checks the actual offset. Live remains available for played drums. [Checks](#e94e97-checks) |
 | E98–E102 Repeated kicks, short changes and BPM lock | done | base 3f6c496 | Normal follows drifting kicks and recovers short changes between steady sections. Steady keeps the original tempo. [Checks](#e98e102-checks) |
 | E103 Short tempo changes across encodings | done | da985bc | Normal checks later return beats when extra peaks move the boundary. [Checks](#e103-checks) |
-| E104 Multi-BPM pulse runs | done | base da985bc | Check tempo ratios, stepped slowdowns and missed runs. Weight weak transitions in Compare all. [Checks](#e104-checks) |
-| E105 Half and double tempo | done | base da985bc | Show Beat and Grid separately. Rank backups by adjusted beat alignment. [Checks](#e105-checks) |
+| E104 Multi-BPM pulse runs | done | a6fedbe | Check tempo ratios, stepped slowdowns and missed runs. Weight weak transitions in Compare all. [Checks](#e104-checks) |
+| E105 Half and double tempo | done | a6fedbe | Show Beat and Grid separately. Rank backups by adjusted beat alignment. [Checks](#e105-checks) |
+| E106 Stepped tempo changes | done | base a6fedbe | Recover short steady stretches and preserve the return phase. [Checks](#e106-checks) |
 
 Status values: `todo`, `in-progress`, `done`, `blocked`.
+
+## E106 checks
+
+Normal now checks for evenly stepped changes after a sustained loss of pulse support.
+The former continuous-run requirement missed a 16-beat plateau with skipped beats
+and extra subdivisions. Try the current beat level first, then double time. Require
+model support and onset evidence separately on the ramp and plateau. Prefer a single
+change when extending the plateau backwards already explains the passage. Preserve
+a confirmed exit's phase or trace the following steps and rejoin the old grid.
+`CoreTiming.RefineSteppedRamps` defaults on. Switching it off reproduced the exact
+E105 Normal lines on the four Camellia examples and one eight – N.
+
+Paired Linux runs used the same 203 inputs and model peaks. Normal remained first.
+Only the three rows below changed. Beat and Grid are aligned to the reference map by
+one shift per song. Raw Grid compares absolute times at Apply precision within 10 ms.
+Edge off is a separate rerun with waveform alignment disabled.
+
+| Input                     |    Lines |            Beat |            Grid |        Raw Grid | Edge off, raw Grid |
+| ------------------------- | -------: | --------------: | --------------: | --------------: | -----------------: |
+| Parallel Universe Shifter | 39 → 110 | 0.5926 → 0.7818 | 0.5400 → 0.7295 | 0.0235 → 0.0129 |    0.5320 → 0.7246 |
+| OOPARTS                   |  27 → 29 | 0.8381 → 0.8909 | 0.8381 → 0.8909 | 0.3876 → 0.4403 |    0.3192 → 0.3135 |
+| one eight – N             |  16 → 16 | 0.7346 → 0.7543 | 0.7346 → 0.7543 | 0.0309 → 0.0294 |    0.7288 → 0.7478 |
+
+In Parallel Universe Shifter the aligned Grid score for 221.452–231.052 s rose from
+zero to 1.0000. All 16 reference beats fit within 2.75 ms after the same 21.25 ms
+correction used for the whole song. With waveform alignment enabled, the first
+100 BPM line is at 221.476 s. The 110, 135 and 300 BPM passages also matched after
+alignment. Section checks exclude the last 10 ms before the next red line.
+The installed Linux shortcut opened the MP3 on a virtual display. Auto-time showed
+Normal first with 110 lines. The displayed 73% Beat and 64% Grid compare with
+model peaks. They use a different reference from the table above.
+
+Core passed 85/85, Editor 293/294 with the existing Linux file-lock failure, and
+all ten project checks passed. Ignoring the new fit in an isolated copy failed all
+three new tests. Both x64 packages passed archive and checksum checks. Windows
+execution and listening remain unchecked.
 
 ## E105 checks
 
@@ -592,6 +629,10 @@ Synthetic checks covered smooth drift, steady beats, fixed delay, phase jumps, o
 Linux App and eval built. Core passed 46/46. Editor passed 276/277 with the known file-lock failure.
 
 ## Last stop
+
+- 2026-12-18 · E106 on base a6fedbe. Installed on Linux. See [stepped tempo checks](#e106-checks).
+  Next, review Shifter around 160–190, 265–285, 360–379 and 405 s to the end.
+  Verify the remaining changes against absolute drum timing and fresh recordings.
 
 - 2026-12-18 · E105 on base da985bc. Installed on Linux. See [beat and grid checks](#e105-checks).
   Next, check the 100 BPM section of Parallel Universe Shifter, its short ramps and

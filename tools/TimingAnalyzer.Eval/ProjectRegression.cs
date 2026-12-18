@@ -22,8 +22,9 @@ internal static class ProjectRegression
             var decoded = AudioDecoder.Read(project.AudioPath ?? throw new InvalidDataException("Missing audio path."));
             var audio = AudioContent.Create(decoded.Mono, (int)decoded.Rate);
             using var core = new CoreTiming();
-            if (!core.AllowHalfDoubleTempo || !core.RefinePulseRuns || !core.RefinePulseTransitions || !core.PenalizeMissedRuns || !core.FitLongSteps ||
-                !core.FitGradualRamps || !core.VerifyAttackOffset || !core.TrackRepeatedDrums || !core.RecoverTempoBreaks)
+            if (!core.AllowHalfDoubleTempo || !core.RefinePulseRuns || !core.RefineSteppedRamps ||
+                !core.RefinePulseTransitions || !core.PenalizeMissedRuns || !core.FitLongSteps || !core.FitGradualRamps ||
+                !core.VerifyAttackOffset || !core.TrackRepeatedDrums || !core.RecoverTempoBreaks)
                 throw new InvalidOperationException("Expected the pulse, offset and ranking checks to be enabled.");
             var modes = core.CompareModes(audio, EditorViewModel.DriftBeatChoices);
             var normal = modes.Single(m => m.Mode == EditorViewModel.NormalMode);
@@ -36,6 +37,7 @@ internal static class ProjectRegression
                 m.BeatAlignment < m.ExactGridMatch)))
                 throw new InvalidOperationException("Expected separate beat and grid scores.");
             core.AllowHalfDoubleTempo = false;
+            core.RefineSteppedRamps = false;
             core.RefinePulseRuns = false;
             core.FitGradualRamps = false;
             core.TrackRepeatedDrums = false;

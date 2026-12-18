@@ -1,7 +1,7 @@
 namespace TimingAnalyzer.Core;
 
 /// <summary>Check tempo levels and refit gradual tempo changes using the model's beat peaks.</summary>
-public static class BeatModelRamp
+public static partial class BeatModelRamp
 {
     private static readonly MultiBpmOptions Options = new();
     private static readonly int[] Steps = Options.RampSmoothBeats.Union(Options.RampStepBeats).ToArray();

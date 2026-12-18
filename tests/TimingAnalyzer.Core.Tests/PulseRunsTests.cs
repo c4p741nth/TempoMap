@@ -17,6 +17,87 @@ public class PulseRunsTests
     }
 
     [Fact]
+    public void RecoverAShortPlateauBetweenTwoRampsDespiteSubdivisionsAndSkippedPeaks()
+    {
+        const int start = 17000;
+        var reference = new List<TimingSection> { new(1000, 240) };
+        double at = start;
+        for (int bpm = 230; bpm > 90; bpm -= 10)
+        {
+            reference.Add(new(at, bpm));
+            at += 60000.0 / bpm;
+        }
+        double landing = at;
+        reference.Add(new(landing, 90));
+        at += 16 * 60000.0 / 90;
+        double departure = at;
+        for (int bpm = 95; bpm <= 130; bpm += 5)
+        {
+            reference.Add(new(at, bpm));
+            at += 240000.0 / bpm;
+        }
+        reference.Add(new(at, 140));
+        int end = (int)at + 20000;
+        TimingSection[] input = [new(1000, 120), new(departure + 3000, 124), new(at - 8 * 60000.0 / 140, 140)];
+        var pulse = BeatModelTiming.GridBeats(reference, 1000, end);
+        var peaks = pulse.Where((t, i) => t < landing || t >= departure || i % 3 != 0)
+            .Concat([landing + 200, landing + 1000, landing + 1200]).Order().ToArray();
+        var envelope = Onsets(pulse, end);
+        var result = BeatModelRamp.FitSteps(input, envelope, peaks, end);
+
+        Assert.Equal(input[0], result[0]);
+        var slow = Assert.Single(result, s => s.Bpm == 90);
+        Assert.Equal(landing, slow.TimeMs, 5);
+        Assert.Equal(departure, result.Single(s => s.Bpm == 95).TimeMs, 5);
+        Assert.Equal(at, result[^1].TimeMs, 5);
+        Assert.Equal(140, result[^1].Bpm);
+        Assert.All(pulse.Where(t => t >= start), t => Assert.InRange(BeatModelTiming.Nearest(result, t), 0, 5));
+        Assert.Same(input, BeatModelRamp.FitSteps(input, new double[end], peaks, end));
+        Assert.Same(input, BeatModelRamp.FitSteps(input, envelope, peaks.Where(t => t < departure).ToArray(), end));
+        Assert.Same(reference, BeatModelRamp.FitSteps(reference, envelope, peaks, end));
+    }
+
+    [Fact]
+    public void PreferOneDirectChangeWhenItExplainsTheSupposedRamp()
+    {
+        const int start = 16000;
+        const int stop = start + 32 * 300;
+        const int end = stop + 16000;
+        double before = start - 48 * 60000.0 / 222;
+        TimingSection[] input = [new(before, 222), new(start - 800, 148), new(stop, 222)];
+        TimingSection[] expected = [input[0], new(start, 200), input[^1]];
+        var pulse = BeatModelTiming.GridBeats(expected, before, end);
+        double fill = start - 60000.0 / 222;
+        var extra = BeatModelTiming.GridBeats([new(fill, 220), new(fill + 480000.0 / 220, 210)], fill, start + 4100);
+        // BeatModelTiming.Beats suppresses any second peak within 70 ms.
+        var peaks = pulse.Concat(extra.Where(t => BeatModelRamp.Distance(pulse, t) >= 70)).Order().ToArray();
+        var fit = BeatModelRamp.FitSteps(input, Onsets(peaks, end), peaks, end);
+        Assert.Equal(expected.Select(s => s.Bpm), fit.Select(s => s.Bpm));
+        Assert.InRange(fit[1].TimeMs, start - 5, start + 5);
+        Assert.Equal(input[^1], fit[^1]);
+    }
+
+    [Fact]
+    public void ExtendTheExistingFinalGridBackwardsWithoutLosingItsPhase()
+    {
+        const int start = 17000;
+        double middle = start + 16 * 60000.0 / 190;
+        double landing = middle + 16 * 60000.0 / 200;
+        double before = start - 48 * 60000.0 / 185;
+        double end = landing + 20000;
+        TimingSection[] input = [new(0, 150), new(before, 185), new(landing + 24 * 60000.0 / 210 + 3, 210)];
+        TimingSection[] expected = [input[0], input[1], new(start, 190), new(middle, 200), new(landing + 3, 210)];
+        var peaks = BeatModelTiming.GridBeats(expected, before, end);
+        var envelope = Onsets(peaks, (int)end);
+        var fit = BeatModelRamp.FitSteps(input, envelope, peaks, end);
+        Assert.Equal(expected.Select(s => s.Bpm), fit.Select(s => s.Bpm));
+        Assert.Equal(landing + 3, fit[^1].TimeMs, 5);
+        Assert.Equal(0, BeatModelTiming.Nearest(fit, input[^1].TimeMs), 5);
+        Array.Clear(envelope, (int)landing, (int)end - (int)landing);
+        Assert.Same(input, BeatModelRamp.FitSteps(input, envelope, peaks, end));
+    }
+
+    [Fact]
     public void FallingStepsKeepTheirBeatLevelOnlyWithStrongerAlternateAttacks()
     {
         TimingSection[] input = [new(1000, 140), new(13000, 128), new(15000, 122), new(17000, 240)];

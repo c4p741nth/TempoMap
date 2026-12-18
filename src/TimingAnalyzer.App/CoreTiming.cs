@@ -76,6 +76,8 @@ public sealed class CoreTiming : IDisposable
     public bool RefinePulseTransitions { get; set; } = true;
     /// <summary>Check missed pulse runs and tempo ratios in multi-section Normal results.</summary>
     public bool RefinePulseRuns { get; set; } = true;
+    /// <summary>Recover short plateaus between stepped tempo changes.</summary>
+    public bool RefineSteppedRamps { get; set; } = true;
     /// <summary>Count synchronized half and double tempo when comparing Auto-time sets.</summary>
     public bool AllowHalfDoubleTempo { get; set; } = true;
     /// <summary>Discount sustained gaps in model support when ranking modes.</summary>
@@ -403,7 +405,7 @@ public sealed class CoreTiming : IDisposable
         var points = lines.Select(s => Shifted(s, 0)).ToArray();
         if (RestorePreMerge && points.Length >= 2 && unmerged.Count > 0 && Heads(audio) is { } h)
             points = PreMergeLines.Restore(BeatGrid.Sort(points), BeatGrid.Sort(unmerged.Select(s => Shifted(s, 0))), audio.DurationMs, h.Beat, BeatModelTiming.Beats(h.Beat));
-        if ((RefineLocalSteps || RetrySlowSections || RefinePulseTransitions || FitGradualRamps || RefinePulseRuns)
+        if ((RefineLocalSteps || RetrySlowSections || RefinePulseTransitions || FitGradualRamps || RefinePulseRuns || RefineSteppedRamps)
             && peaks is not null && points.Length >= 2)
         {
             var input = points.Select(p => new TimingSection(p.Time, p.Bpm)).ToArray();
@@ -416,6 +418,8 @@ public sealed class CoreTiming : IDisposable
                 refined = BeatModelRamp.FitGradual(refined, peaks, audio.DurationMs);
             if (RefinePulseRuns)
                 refined = PulseRuns.Refine(refined, envelope, peaks, audio.DurationMs);
+            if (RefineSteppedRamps)
+                refined = BeatModelRamp.FitSteps(refined, envelope, peaks, audio.DurationMs);
             if (!ReferenceEquals(input, refined))
                 return refined.Select(s => Shifted(s, lagMs)).ToList();
         }

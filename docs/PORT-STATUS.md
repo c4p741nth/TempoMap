@@ -28,6 +28,10 @@ Status values: `todo`, `in-progress`, `done`, `blocked`.
 
 ## Last stop
 
+- 2026-12-18 · E106 on base a6fedbe (E104–E105). Normal recovers stepped tempo changes.
+  Core passed 85/85. Single-tempo parity, reference and expected data are untouched.
+  See [E106 checks](PHASE1-STATUS.md#e106-checks).
+
 - 2026-12-18 · E105 on base da985bc. Compare synchronized tempo levels separately
   from strict grid agreement. Core passed 82/82. Parity reference and expected
   data are unchanged. See [E105 checks](PHASE1-STATUS.md#e105-checks).
