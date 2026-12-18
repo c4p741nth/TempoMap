@@ -102,9 +102,56 @@ commit it with that task. A new run resumes from the first task that is not `don
 | E103 Short tempo changes across encodings | done | da985bc | Normal checks later return beats when extra peaks move the boundary. [Checks](#e103-checks) |
 | E104 Multi-BPM pulse runs | done | a6fedbe | Check tempo ratios, stepped slowdowns and missed runs. Weight weak transitions in Compare all. [Checks](#e104-checks) |
 | E105 Half and double tempo | done | a6fedbe | Show Beat and Grid separately. Rank backups by adjusted beat alignment. [Checks](#e105-checks) |
-| E106 Stepped tempo changes | done | base a6fedbe | Recover short steady stretches and preserve the return phase. [Checks](#e106-checks) |
+| E106 Stepped tempo changes | done | 8e629c8 | Recover short steady stretches and preserve the return phase. [Checks](#e106-checks) |
+| E107 Variable tempo ramps | done | base 8e629c8 | Follow changes in acceleration and drum-led slowdowns. [Checks](#e107-checks) |
 
 Status values: `todo`, `in-progress`, `done`, `blocked`.
+
+## E107 checks
+
+Normal can now follow a tempo ramp whose rate changes mid-phrase. It looks for gaps
+of 7–30 seconds between well-supported stretches of beats. A bounded search scores
+changes of pace against the model and the onset envelope, then joins the destination
+grid in phase. A final slowdown can start at double time if drum attacks support it
+and the model confirms a sustained landing. Nearby steps are combined where the
+interior beats stay within 3 ms of the fitted path. The search uses audio only.
+
+`CoreTiming.RefineVariableRamps` defaults on. Disabling just this pass reproduced
+E106's exact Normal lines on the four Camellia inputs and five other affected maps.
+The paired Linux runs used identical model peaks for 203 inputs (200 distinct paths,
+including multiple maps of some recordings). Normal remained first. The 196
+unchanged inputs include all ten project checks. This is a regression set used in
+development. Fresh recordings are still needed for independent evaluation.
+
+The table shows every changed input from E106 to E107. Aligned scores allow a single
+whole-song time shift. Beat also accepts synchronized half and double tempo.
+Raw Grid checks absolute times at Apply precision within 10 ms. With waveform edge
+alignment on, raw Grid rose on two maps and fell on five. With it off,
+E107 scored higher than E106 on all seven maps.
+
+| Input                                |     Lines |      Aligned Beat |      Aligned Grid |          Raw Grid | Edge off, raw Grid |
+| ------------------------------------ | --------: | ----------------: | ----------------: | ----------------: | -----------------: |
+| Parallel Universe Shifter            | 110 → 179 | 0.78183 → 0.98039 | 0.72953 → 0.93754 | 0.01290 → 0.00344 |  0.72462 → 0.93470 |
+| OOPARTS                              |   29 → 32 | 0.89094 → 0.92311 | 0.89094 → 0.92311 | 0.44028 → 0.44253 |  0.31349 → 0.34779 |
+| Duplicity Shade (Metamorphosis)      |     4 → 6 | 0.83038 → 0.87305 | 0.83038 → 0.87305 | 0.01226 → 0.00950 |  0.82970 → 0.87237 |
+| Through the Fire and Flames          |   10 → 14 | 0.94594 → 0.96044 | 0.94594 → 0.96044 | 0.00207 → 0.00206 |  0.94661 → 0.96078 |
+| Duplicity Shade (Ultimate Resonance) |     4 → 6 | 0.83038 → 0.87305 | 0.83038 → 0.87305 | 0.01226 → 0.00950 |  0.82970 → 0.87237 |
+| SUPER MEMORIES                       |   10 → 31 | 0.91164 → 0.93929 | 0.91164 → 0.93848 | 0.00498 → 0.01790 |  0.67082 → 0.71068 |
+| one eight – N                        |   16 → 19 | 0.75431 → 0.77263 | 0.75431 → 0.77263 | 0.02939 → 0.02390 |  0.74781 → 0.76620 |
+
+For Parallel Universe Shifter the waveform edge adds 19.7 ms. E107's fitted shift
+against this map was 20.15 ms. With edge alignment disabled, absolute Beat was
+0.9776. The default preview's Beat 83% and Grid 74% compare the result with the
+model. They do not measure agreement with a map. The weakest five-second windows
+after alignment were at 80–85 and 280–285 seconds. Keep the waveform setting independent
+of the ramp pass.
+
+Core passed 87/87, including both new tests. Returning the input unchanged in an
+isolated copy failed both. Editor passed 293/294 on Linux. The existing locked-file
+test expected an IOException on replacement. Both local x64 archives passed checksum
+and extraction checks. The Linux shortcut opened the Shifter preview with Normal first.
+Windows execution and listening are still pending. Local comparison and interval
+reports are in `artifacts/local-e107/`.
 
 ## E106 checks
 
@@ -629,6 +676,10 @@ Synthetic checks covered smooth drift, steady beats, fixed delay, phase jumps, o
 Linux App and eval built. Core passed 46/46. Editor passed 276/277 with the known file-lock failure.
 
 ## Last stop
+
+- 2026-12-18 · E107 on base 8e629c8. Installed on Linux. See [variable tempo checks](#e107-checks).
+  Next, inspect Shifter around 80–85 and 280–285 seconds. Check absolute offset and
+  test the same pass on recordings outside the development set.
 
 - 2026-12-18 · E106 on base a6fedbe. Installed on Linux. See [stepped tempo checks](#e106-checks).
   Next, review Shifter around 160–190, 265–285, 360–379 and 405 s to the end.

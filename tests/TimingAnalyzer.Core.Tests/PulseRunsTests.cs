@@ -17,6 +17,62 @@ public class PulseRunsTests
     }
 
     [Fact]
+    public void ChangingAccelerationKeepsTheDestinationGridInPhase()
+    {
+        const int start = 17000;
+        var reference = new List<TimingSection> { new(1000, 150) };
+        double at = start;
+        for (int bpm = 151; bpm <= 175; bpm++)
+        {
+            reference.Add(new(at, bpm));
+            at += 60000.0 / bpm;
+        }
+        for (int bpm = 180; bpm < 210; bpm += 5)
+        {
+            reference.Add(new(at, bpm));
+            at += 240000.0 / bpm;
+        }
+        reference.Add(new(at, 210));
+        int end = (int)at + 12000;
+        TimingSection[] input = [reference[0], new(start, 125), reference[^1]];
+        var peaks = BeatModelTiming.GridBeats(reference, 1000, end);
+        var envelope = Onsets(peaks, end);
+        var fit = BeatModelRamp.FitVariable(input, envelope, peaks, end);
+
+        Assert.Equal(input[0], fit[0]);
+        Assert.Equal(input[^1].Bpm, fit[^1].Bpm);
+        Assert.Equal(0, BeatModelTiming.Nearest(fit, at), 5);
+        Assert.InRange(fit.Count, input.Length + 1, reference.Count - 1);
+        Assert.All(peaks, t => Assert.InRange(BeatModelTiming.Nearest(fit, t), 0, 10));
+        Assert.Same(input, BeatModelRamp.FitVariable(input, new double[end], peaks, end));
+        Assert.Same(reference, BeatModelRamp.FitVariable(reference, envelope, peaks, end));
+    }
+
+    [Fact]
+    public void RecoverAFinalSlowdownOnlyWithASustainedLanding()
+    {
+        const int start = 17000;
+        var reference = new List<TimingSection> { new(0, 140), new(1000, 180) };
+        double at = start;
+        for (int bpm = 350; bpm > 160; bpm -= bpm > 290 ? 10 : 5)
+        {
+            reference.Add(new(at, bpm));
+            at += 60000.0 / bpm;
+        }
+        reference.Add(new(at, 160));
+        int end = (int)at + 12000;
+        TimingSection[] input = [reference[0], reference[1], new(start + 2000, 111)];
+        var pulse = BeatModelTiming.GridBeats(reference, 1000, end);
+        var peaks = pulse.Where((t, i) => t < start || t >= at || i % 2 == 0).ToArray();
+        var envelope = Onsets(pulse, end);
+        var fit = BeatModelRamp.FitVariable(input, envelope, peaks, end);
+        Assert.Equal(160, fit[^1].Bpm);
+        Assert.Equal(at, fit[^1].TimeMs, 5);
+        Assert.All(pulse.Where(t => t >= start), t => Assert.InRange(BeatModelTiming.Nearest(fit, t), 0, 10));
+        Assert.Same(input, BeatModelRamp.FitVariable(input, envelope, peaks.Where(t => t < at + 2500).ToArray(), end));
+    }
+
+    [Fact]
     public void RecoverAShortPlateauBetweenTwoRampsDespiteSubdivisionsAndSkippedPeaks()
     {
         const int start = 17000;

@@ -28,6 +28,10 @@ Status values: `todo`, `in-progress`, `done`, `blocked`.
 
 ## Last stop
 
+- 2026-12-18 · E107 on base 8e629c8 (E106). Normal follows changes in acceleration.
+  Core passed 87/87. The single-tempo port and parity fixtures are unchanged.
+  See [E107 checks](PHASE1-STATUS.md#e107-checks).
+
 - 2026-12-18 · E106 on base a6fedbe (E104–E105). Normal recovers stepped tempo changes.
   Core passed 85/85. Single-tempo parity, reference and expected data are untouched.
   See [E106 checks](PHASE1-STATUS.md#e106-checks).

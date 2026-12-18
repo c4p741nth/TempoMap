@@ -22,7 +22,7 @@ internal static class ProjectRegression
             var decoded = AudioDecoder.Read(project.AudioPath ?? throw new InvalidDataException("Missing audio path."));
             var audio = AudioContent.Create(decoded.Mono, (int)decoded.Rate);
             using var core = new CoreTiming();
-            if (!core.AllowHalfDoubleTempo || !core.RefinePulseRuns || !core.RefineSteppedRamps ||
+            if (!core.AllowHalfDoubleTempo || !core.RefinePulseRuns || !core.RefineSteppedRamps || !core.RefineVariableRamps ||
                 !core.RefinePulseTransitions || !core.PenalizeMissedRuns || !core.FitLongSteps || !core.FitGradualRamps ||
                 !core.VerifyAttackOffset || !core.TrackRepeatedDrums || !core.RecoverTempoBreaks)
                 throw new InvalidOperationException("Expected the pulse, offset and ranking checks to be enabled.");
@@ -38,6 +38,7 @@ internal static class ProjectRegression
                 throw new InvalidOperationException("Expected separate beat and grid scores.");
             core.AllowHalfDoubleTempo = false;
             core.RefineSteppedRamps = false;
+            core.RefineVariableRamps = false;
             core.RefinePulseRuns = false;
             core.FitGradualRamps = false;
             core.TrackRepeatedDrums = false;
