@@ -13,6 +13,60 @@ public sealed record MultiTimingDetection(IReadOnlyList<TimingPoint> Sections, s
 /// <summary>One Auto-time mode's answer and how well its beats agree with the beat model's (0-1; null without the model).</summary>
 public sealed record ModeCandidate(string Mode, MultiTimingDetection Detection, double? Agreement, double? TransitionAgreement = null)
 {
+    public const string Flexible = "Flexible";
+
+    /// <summary>Short labels for preview sets. Keep the source mode for manual analysis and bar placement.</summary>
+    public string Name => Mode switch
+    {
+        EditorViewModel.BeatModelMode => "Pulse",
+        "Drift 1 beat" => "Live",
+        _ when Mode.StartsWith("Drift ", StringComparison.Ordinal) => "Smooth",
+        _ => Mode
+    };
+
+    /// <summary>Keep Normal first, then musically distinct alternatives ordered by unrounded model match.</summary>
+    public static IReadOnlyList<ModeCandidate> ForPreview(IReadOnlyList<ModeCandidate> candidates, double endMs)
+    {
+        var sets = new List<ModeCandidate>();
+        var grids = new List<List<double>>();
+        foreach (var row in candidates.Where(c => c.Detection.Error is null && c.Detection.Sections.Count > 0)
+            .OrderByDescending(c => c.Mode == EditorViewModel.NormalMode).ThenByDescending(c => c.Agreement))
+        {
+            if (sets.Any(s => s.Name == row.Name))
+                continue;
+            if (sets.Count > 0 && row.Agreement < 0.5 && row.Agreement < sets[0].Agreement &&
+                row.TransitionAgreement is null or < 0.5)
+                continue;
+            var points = MultiTimingProposal.FromDetection(row.Detection).Sections;
+            var grid = GridAgreement.Beats(points, 0, endMs);
+            if (grids.Any(old => SameBeats(old, grid)))
+                continue;
+            sets.Add(row);
+            grids.Add(grid);
+        }
+        return sets;
+    }
+
+    // Compare the actual previews in one pass. A different offset can be a useful backup.
+    private static bool SameBeats(List<double> a, List<double> b)
+    {
+        int i = 0, j = 0, hits = 0;
+        while (i < a.Count && j < b.Count)
+        {
+            if (Math.Abs(a[i] - b[j]) <= 10)
+            {
+                hits++;
+                i++;
+                j++;
+            }
+            else if (a[i] < b[j])
+                i++;
+            else
+                j++;
+        }
+        return hits >= 0.98 * Math.Max(a.Count, b.Count);
+    }
+
     /// <summary>Beat model can reuse a peak as a new line. Allow one extra line per 32 beats over Normal,
     /// then discount one beat per excess line, capped at nine percentage points.</summary>
     public static double DensityPenalty(int lines, int normalLines, int beats) =>
@@ -20,7 +74,7 @@ public sealed record ModeCandidate(string Mode, MultiTimingDetection Detection, 
 
     public static string Percent(double? agreement) => agreement is { } a ? (a * 100).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " %" : "no estimate";
     /// <summary>The list row: mode, red lines, agreement with the beat model.</summary>
-    public override string ToString() => Mode + " · " + Detection.Sections.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) +
+    public override string ToString() => Name + " · " + Detection.Sections.Count.ToString(CultureInfo.InvariantCulture) +
         (Detection.Sections.Count == 1 ? " line · " : " lines · ") +
         (Agreement.HasValue ? "model match " : "") + Percent(Agreement) +
         (TransitionAgreement.HasValue ? " · changes " + Percent(TransitionAgreement) : "");

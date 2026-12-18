@@ -184,7 +184,7 @@ public class MultiTimingTests
     }
 
     [Fact]
-    public async Task CompareAllPreviewsTheHighestAgreementAndStillAllowsManualChoice()
+    public async Task AutoPreviewsNormalBeforeAHigherScoringBackup()
     {
         var vm = await Loaded(new TimingPoint(0, 500));
         Assert.Equal(EditorViewModel.CompareMode, vm.SelectedAutoMode); // the default
@@ -193,26 +193,30 @@ public class MultiTimingTests
         Task<MultiTimingDetection> Multi(AudioContent a) { calls.Add("multi"); return Task.FromResult(new MultiTimingDetection([new TimingPoint(351, 375)])); }
         Task<MultiTimingDetection> Drift(AudioContent a, int beats) { calls.Add("drift " + beats); return Task.FromResult(new MultiTimingDetection([])); }
         var normal = new ModeCandidate(EditorViewModel.NormalMode, new MultiTimingDetection([new TimingPoint(351, 60000 / 159.997)], null, 3), 0.80);
-        var drift = new ModeCandidate("Drift 4 beats", new MultiTimingDetection([new TimingPoint(351, 375), new TimingPoint(1851, 376), new TimingPoint(3355, 377)]), 0.91);
+        var drift = new ModeCandidate("Drift 4 beats", new MultiTimingDetection([new TimingPoint(401, 375), new TimingPoint(1901, 376), new TimingPoint(3405, 377)]), 0.91);
         Task<IReadOnlyList<ModeCandidate>> Compare(AudioContent a) { calls.Add("compare"); return Task.FromResult<IReadOnlyList<ModeCandidate>>([drift, normal]); }
 
-        // The highest score drives the preview. Nothing is applied until confirmation.
+        // The previous settings value still selects the automatic workflow.
+        vm.SelectedAutoMode = EditorViewModel.NormalMode;
+        vm.SelectedAutoMode = "Compare all";
+        Assert.True(vm.CompareSelected);
         await vm.AutoTimeAsync(Single, Multi, Drift, null, Compare);
         Assert.Equal(["compare"], calls);
-        Assert.Equal([drift, normal], vm.ModeCandidates);
-        Assert.Same(drift, vm.SelectedModeCandidate);
-        Assert.Contains("Drift 4 beats (91 %)", vm.Status);
-        Assert.Equal("Drift 4 beats · 3 lines · model match 91 %", drift.ToString());
-        Assert.False(vm.HasSingleProposal);
+        Assert.Equal([normal, drift], vm.ModeCandidates);
+        Assert.Same(normal, vm.SelectedModeCandidate);
+        Assert.Contains("Normal · 2 sets", vm.Status);
+        Assert.Contains("Smooth has a higher model match (91 %)", vm.Status);
+        Assert.Equal("Smooth · 3 lines · model match 91 %", drift.ToString());
+        Assert.True(vm.HasSingleProposal);
+        vm.SelectedModeCandidate = drift;
         Assert.Equal(3, vm.MultiProposal!.Sections.Count);
-        Assert.Contains("one red line every 4 beats", vm.Status);
         Assert.Equal(new TimingPoint(0, 500), Assert.Single(vm.Edits.RedLines));
         vm.SelectedModeCandidate = normal;
         Assert.True(vm.HasSingleProposal);
         Assert.Equal("351", vm.ProposalOffsetText);
         vm.SelectedModeCandidate = drift;
         vm.ApplyMultiProposal(true);
-        Assert.Equal([351, 1851, 3355], vm.Edits.RedLines.Select(p => p.Time));
+        Assert.Equal([401, 1901, 3405], vm.Edits.RedLines.Select(p => p.Time));
 
         // Any other Auto-time clears the list; Normal mode runs Normal alone (the fast path), and Compare all without a
         // comparer falls back to it.
@@ -227,12 +231,15 @@ public class MultiTimingTests
     }
 
     [Fact]
-    public async Task CompareAllUsesUnroundedScoresAndFallsBackToNormalWhenNoScoresAreAvailable()
+    public async Task NormalWinsEvenWithNoScoreAndFallbackUsesUnroundedScores()
     {
         var vm = await Loaded(new TimingPoint(0, 500));
         var normal = new ModeCandidate(EditorViewModel.NormalMode, new MultiTimingDetection([new TimingPoint(0, 500)]), 0.901);
         var model = new ModeCandidate(EditorViewModel.BeatModelMode, Mambo(), 0.904);
         await vm.CompareModesAsync(_ => Task.FromResult<IReadOnlyList<ModeCandidate>>([normal, model]));
+        Assert.Same(normal, vm.SelectedModeCandidate);
+        var backup = normal with { Mode = ModeCandidate.Flexible };
+        await vm.CompareModesAsync(_ => Task.FromResult<IReadOnlyList<ModeCandidate>>([backup, model]));
         Assert.Same(model, vm.SelectedModeCandidate);
         Assert.Equal(MultiTimingProposal.FromDetection(model.Detection).Sections, vm.MultiProposal!.Sections);
 
@@ -246,7 +253,27 @@ public class MultiTimingTests
     }
 
     [Fact]
-    public async Task CompareAllShowsEveryRowTheSameWayAndAChoiceDropsATypedBpm()
+    public void BackupsDependOnBeatPlacementSupportAndOffset()
+    {
+        ModeCandidate Row(string name, double offset, double score, double? changes = null) =>
+            new(name, new MultiTimingDetection([new TimingPoint(offset, 500)]), score, changes);
+
+        var normal = Row("Normal", 0, 0.9);
+        var same = Row("Beat model", 5, 0.95);
+        var live = Row("Drift 1 beat", 100, 0.3);
+        var smooth = Row("Drift 4 beats", 80, 0.85);
+        var flexible = Row(ModeCandidate.Flexible, 40, 0.4, 0.8);
+        Assert.Equal([normal], ModeCandidate.ForPreview([same, live, normal], 20000));
+        var selected = ModeCandidate.ForPreview(
+            [same, live, normal, flexible, Row("Drift 8 beats", 120, 0.7), smooth], 20000);
+        Assert.Equal([normal, smooth, flexible], selected);
+        Assert.Equal("Pulse", same.Name);
+        Assert.Equal("Live", live.Name);
+        Assert.Empty(ModeCandidate.ForPreview([], 20000));
+    }
+
+    [Fact]
+    public async Task SwitchingBackupsDropsATypedBpmAndKeepsLiveBarLines()
     {
         var vm = await Loaded(new TimingPoint(0, 500));
         Task<TimingDetection> Single(AudioContent a, TimingRequest r) => Task.FromResult(new TimingDetection(120, 0, null, 0, null));
@@ -303,7 +330,7 @@ public class MultiTimingTests
         Assert.False(vm.HasSingleProposal);
         Assert.Equal(2, vm.MultiProposal!.Sections.Count);
         Assert.Contains("4.9 ms from beat to beat (125 beats measured)", vm.Status);
-        Assert.Contains("choose Drift 1 beat", vm.Status);
+        Assert.Contains("Live", vm.Status);
 
         // A drift mode runs drift; a BPM in the box runs the locked one-line path whatever the mode.
         vm.SelectedAutoMode = "Drift 4 beats";

@@ -228,44 +228,52 @@
               </WrapPanel>
               </StackPanel>
               </Border>
-              <Expander x:Name="TimingToolsExpander" Header="Timing tools" IsExpanded="True" HorizontalAlignment="Stretch"><StackPanel Spacing="6">
-              <TextBlock Text="Detection" Classes="section" />
-              <DockPanel>
-                <Button DockPanel.Dock="Right" Classes="icon" Content="×" Command="{Binding ClearRangeCommand}" IsVisible="{Binding HasRange}" Margin="6,0,0,0"
-                        ToolTip.Tip="Clear the range (Esc)." />
-                <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Auto-time range" Click="AutoTimeRange"
-                        ToolTip.Tip="Ctrl+R. Highlight a range first: Shift+drag across the waveform, or Shift+←/→ by the beat snap. Its red lines are replaced by what the analysis finds there (a tempo change inside gets its own red line; the BPM box locks one; a drift mode puts drift lines), and the timing after the range continues as before. One undo step." />
-              </DockPanel>
-              <TextBlock Text="{Binding RangeLabel}" Opacity="0.7" IsVisible="{Binding HasRange}" />
-              <Grid ColumnDefinitions="*,6,*">
-                <Button Grid.Column="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Auto-time section" Click="AutoTimeSection"
-                        ToolTip.Tip="Analyze from the selected red line to the next one: detect its BPM (or use the BPM box) and move the line onto the nearest detected beat. One undo step." />
-                <Button Grid.Column="2" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Fit offset" Click="FitOffset"
-                        ToolTip.Tip="Keep the selected red line's BPM and move it onto the nearest detected beat of its section (up to the next red line). One undo step." />
-              </Grid>
-              <TextBlock Text="Check and refine" Classes="section" />
-              <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Check sections" Click="CheckSections"
-                      ToolTip.Tip="Ctrl+K. Score every red line's section against the onsets and mark the ones worth a listen (violet on the waveform, selected in the table): the grid sits on few onsets, or the same tempo fits clearly better 25 ms or more away. Mappers' own timing gets about one mark per ten sections, so a mark means: listen, not: wrong." />
-              <!-- Tempo of the selected lines: the times stay, the BPM is multiplied. -->
-              <Grid ColumnDefinitions="Auto,8,*,8,Auto">
-                <TextBlock Text="Multiply BPM" VerticalAlignment="Center" />
-                <TextBox x:Name="TempoFactorBox" Grid.Column="2" MinWidth="0" Text="{Binding TempoFactorText, Mode=TwoWay}" ToolTip.Tip="0.5 halves BPM, 2 doubles it, any positive factor is allowed. Repeated Apply repeats the multiplication; each press has its own undo." />
-                <Button x:Name="ApplyTempoFactorButton" Grid.Column="4" Content="Apply" Click="ApplyTempoFactor" />
-              </Grid>
-              <TextBlock Text="Tempo ramps" Classes="section" />
-              <!-- Two equal columns: side by side in a StackPanel the second button ran past the panel. -->
-              <Grid ColumnDefinitions="*,6,*">
-                <Button Grid.Column="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Snap to onsets" Click="SnapToOnsets"
-                        ToolTip.Tip="Move each selected red line onto the strongest onset near it, within a quarter beat (at most 60 ms); an onset 20 ms away counts half. Put a red line on every step's accent by ear (Ctrl+P while playing, or ←/→ then Ctrl+P), box-select them, then snap. Snap only lines that start on a clear hit: where the music holds a note there is no onset to find. One undo step." />
-                <Button Grid.Column="2" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="BPM from spacing" Command="{Binding BpmFromSpacingCommand}"
-                        ToolTip.Tip="Set each selected red line's BPM from the gap to the next red line: the nearest 1, 1.5, 2… 16 beats at the previous step's tempo, rounded to a multiple of 5, else a whole BPM, when that moves the step's end by at most 4 ms. The selected lines after the first move onto the end of the step before (as osu! mappers chain ramp steps). One undo step." />
-              </Grid>
-              <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Fill ramp" Command="{Binding FillRampCommand}"
-                      ToolTip.Tip="Ctrl+L. Select the red line where a smooth tempo ramp starts and the one where it ends (Ctrl+click in the table): a red line on every beat between them, the BPM moving in a straight line from one to the other, as ranked maps write long accelerandos. Red lines between them are replaced. Where the music holds a tempo midway, select that line too. One undo step." />
-              <TextBlock Text="Bar lines" Classes="section" />
-              <Button Content="Bar line here" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding StartBarHereCommand}"
-                      ToolTip.Tip="For a red line on every beat: put a bar line on the selected red line and count bars of its meter from there; every later red line that is not on a bar start gets osu!'s &quot;omit first barline&quot;. Lines before it stay as they are. One undo step." />
-              </StackPanel></Expander>
+              <Expander x:Name="TimingToolsExpander" Header="Timing tools" IsExpanded="True" HorizontalAlignment="Stretch">
+                <StackPanel Spacing="6">
+                  <Grid ColumnDefinitions="*,6,*">
+                    <Button Grid.Column="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Snap to onsets" Click="SnapToOnsets"
+                            ToolTip.Tip="Move selected red lines to nearby attacks, up to 60 ms. BPM stays unchanged." />
+                    <Button Grid.Column="2" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Fit offset" Click="FitOffset"
+                            ToolTip.Tip="Move the selected red line to fit the beats up to the next red line. BPM stays unchanged." />
+                  </Grid>
+                  <Grid ColumnDefinitions="Auto,8,*,6,*">
+                    <TextBlock Text="Multiply BPM" VerticalAlignment="Center" />
+                    <Button Grid.Column="2" Content="÷2" Command="{Binding ScaleTempoCommand}" CommandParameter="0.5"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" ToolTip.Tip="Halve BPM for selected red lines. Times stay fixed." />
+                    <Button Grid.Column="4" Content="×2" Command="{Binding ScaleTempoCommand}" CommandParameter="2"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" ToolTip.Tip="Double BPM for selected red lines. Times stay fixed." />
+                  </Grid>
+                  <Grid ColumnDefinitions="Auto,8,*,8,Auto">
+                    <TextBlock Text="Other factor" VerticalAlignment="Center" />
+                    <TextBox x:Name="TempoFactorBox" Grid.Column="2" MinWidth="0" Text="{Binding TempoFactorText, Mode=TwoWay}" ToolTip.Tip="0.5 halves BPM, 2 doubles it, any positive factor is allowed. Repeated Apply repeats the multiplication; each press has its own undo." />
+                    <Button x:Name="ApplyTempoFactorButton" Grid.Column="4" Content="Apply" Click="ApplyTempoFactor" />
+                  </Grid>
+                  <Expander Header="Advanced" IsExpanded="False" HorizontalAlignment="Stretch">
+                    <StackPanel Spacing="6">
+                      <TextBlock Text="Auto-time mode" Classes="section" />
+                      <ComboBox ItemsSource="{Binding AutoModes}" SelectedItem="{Binding SelectedAutoMode, Mode=TwoWay}" HorizontalAlignment="Stretch"
+                                ToolTip.Tip="Normal + alternatives analyzes the song and previews Normal. Other modes run only the selected algorithm." />
+                      <DockPanel>
+                        <Button DockPanel.Dock="Right" Classes="icon" Content="×" Command="{Binding ClearRangeCommand}" IsVisible="{Binding HasRange}" Margin="6,0,0,0"
+                                ToolTip.Tip="Clear the range (Esc)." />
+                        <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Auto-time range" Click="AutoTimeRange"
+                                ToolTip.Tip="Ctrl+R. Highlight a range first: Shift+drag across the waveform, or Shift+←/→ by the beat snap. Its red lines are replaced by what the analysis finds there (a tempo change inside gets its own red line; the BPM box locks one; a drift mode puts drift lines), and the timing after the range continues as before. One undo step." />
+                      </DockPanel>
+                      <TextBlock Text="{Binding RangeLabel}" Opacity="0.7" IsVisible="{Binding HasRange}" />
+                      <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Auto-time section" Click="AutoTimeSection"
+                              ToolTip.Tip="Analyze from the selected red line to the next one: detect its BPM (or use the BPM box) and move the line onto the nearest detected beat. One undo step." />
+                      <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Check sections" Click="CheckSections"
+                              ToolTip.Tip="Ctrl+K. Score every red line's section against the onsets and mark the ones worth a listen (violet on the waveform, selected in the table): the grid sits on few onsets, or the same tempo fits clearly better 25 ms or more away. Mappers' own timing gets about one mark per ten sections, so a mark means: listen, not: wrong." />
+                      <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="BPM from spacing" Command="{Binding BpmFromSpacingCommand}"
+                              ToolTip.Tip="Set each selected red line's BPM from the gap to the next red line: the nearest 1, 1.5, 2… 16 beats at the previous step's tempo, rounded to a multiple of 5, else a whole BPM, when that moves the step's end by at most 4 ms. The selected lines after the first move onto the end of the step before (as osu! mappers chain ramp steps). One undo step." />
+                      <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Fill ramp" Command="{Binding FillRampCommand}"
+                              ToolTip.Tip="Ctrl+L. Select the red line where a smooth tempo ramp starts and the one where it ends (Ctrl+click in the table): a red line on every beat between them, the BPM moving in a straight line from one to the other, as ranked maps write long accelerandos. Red lines between them are replaced. Where the music holds a tempo midway, select that line too. One undo step." />
+                      <Button Content="Bar line here" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding StartBarHereCommand}"
+                              ToolTip.Tip="For a red line on every beat: put a bar line on the selected red line and count bars of its meter from there; every later red line that is not on a bar start gets osu!'s &quot;omit first barline&quot;. Lines before it stay as they are. One undo step." />
+                    </StackPanel>
+                  </Expander>
+                </StackPanel>
+              </Expander>
             </StackPanel>
           </ScrollViewer>
         </Grid>
@@ -317,13 +325,13 @@
         <ScrollViewer x:Name="TopScroll" Grid.Row="1" Margin="0,0,0,6"
                       HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
           <StackPanel Spacing="8">
-            <!-- Auto-time: one button, its mode, the optional locked BPM; then the proposal waiting to be applied. -->
+            <!-- Normal is the default. Keep any manual override visible when Advanced is collapsed. -->
             <Border Classes="toolGroup">
             <WrapPanel Classes="toolbar" IsEnabled="{Binding CanInteract}">
               <Button x:Name="AutoTimeButton" Classes="primary" Content="Auto-time" Click="AutoTime"
-                      ToolTip.Tip="Ctrl+T. Analyze the whole song and propose red lines; nothing changes until Apply. Normal: one red line for a steady song (offset editable), a red line per tempo change otherwise. Drift: a red line every N beats on a grid that follows a drifting tempo; 1 beat puts one on every drum hit (drums played live). With a BPM in the box: one red line at that BPM." />
-              <ComboBox Width="104" ItemsSource="{Binding AutoModes}" SelectedItem="{Binding SelectedAutoMode, Mode=TwoWay}"
-                        ToolTip.Tip="Compare all previews the highest model match. Choose another row beside Apply to review it. Normal wins a tie for first place and is preferred when scores are unavailable. Select Normal for a faster result, Beat model for model-driven timing or Drift to follow a changing tempo." />
+                      ToolTip.Tip="Ctrl+T. Preview Normal and any distinct alternatives. Type a BPM to fit only the offset. Apply asks before replacing red lines." />
+              <TextBlock IsVisible="{Binding !CompareSelected}" Text="{Binding SelectedAutoMode}" VerticalAlignment="Center"
+                         ToolTip.Tip="Manual mode. Change it under Timing tools → Advanced." />
                 <StackPanel x:Name="ApplyRow" Classes="group">
                   <TextBlock Text="BPM" />
                   <TextBox x:Name="AnalysisBpmBox" Width="64" PlaceholderText="auto" Text="{Binding AnalysisBpmText, Mode=TwoWay}" ToolTip.Tip="A BPM you type stays locked: Auto-time fits only the offset, including when you edit a previous result. Clear the box to detect BPM automatically." />
@@ -334,7 +342,7 @@
                 </StackPanel>
                 <ComboBox x:Name="ModeCandidatesBox" MinWidth="230" ItemsSource="{Binding ModeCandidates}" SelectedItem="{Binding SelectedModeCandidate, Mode=TwoWay}"
                           IsVisible="{Binding HasModeCandidates}" AutomationProperties.Name="Compared Auto-time modes"
-                          ToolTip.Tip="Model match compares beats within 10 ms after one constant shift. Changes checks four beats on either side of Normal's tempo changes. Missing 8 steady beats in a row can cost up to 5 points if Changes is lower and at most 50%. Beat model loses 9 points on both scores for using the same beats for detection and scoring, and up to 9 more on model match for dense red lines. Listen before applying." />
+                          ToolTip.Tip="Normal is shown first. Select another grid to preview it before Apply. Model match estimates agreement with detected beats, not a reference map. Changes measures agreement near Normal's tempo changes." />
             </WrapPanel>
             </Border>
             <!-- Shift: fine-tune red lines by a fraction of their beat or by milliseconds, and their BPM by a step. -->

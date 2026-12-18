@@ -28,6 +28,10 @@ Status values: `todo`, `in-progress`, `done`, `blocked`.
 
 ## Last stop
 
+- 2026-12-18 · Codex · E90–E93 on base 2edba02. Normal checks long tempo steps and earlier
+  returns to a stable tempo. Core passed 68/68. CLI, reference and parity fixtures unchanged.
+  See [E90–E93 checks](PHASE1-STATUS.md#e90e93-checks) for the editor and local projects.
+
 - 2026-12-18 · Codex · E84–E89 on base c899aa7. Normal checks alternating beats and traces
   short tempo changes. Compare all checks sustained misses. Core passed 65/65. CLI, reference
   and parity fixtures unchanged. See [E84–E89 checks](PHASE1-STATUS.md#e84e89-checks).

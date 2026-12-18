@@ -18,6 +18,8 @@ public static class PulseTransitions
         for (int i = 0; i < lines.Count; i++)
         {
             var line = lines[i];
+            if (EarlyReturn(lines, i, peaks, endMs))
+                line = line with { Bpm = lines[i + 1].Bpm };
             double end = i + 1 < lines.Count ? lines[i + 1].TimeMs : endMs;
             var slower = HalfTempo(line, end, peaks);
             if (slower is not null)
@@ -50,6 +52,32 @@ public static class PulseTransitions
             if (result[i].TimeMs <= result[i - 1].TimeMs)
                 return lines;
         return result.SequenceEqual(lines) ? lines : result;
+    }
+
+    // A fill can suggest a spurious intermediate tempo. Prefer the following grid if it already
+    // lands on both boundaries and explains more beats in the gap between two steady passages.
+    private static bool EarlyReturn(IReadOnlyList<TimingSection> lines, int i, double[] peaks, double endMs)
+    {
+        if (i == 0 || i + 1 >= lines.Count)
+            return false;
+        var before = lines[i - 1];
+        var middle = lines[i];
+        var next = lines[i + 1];
+        double gap = next.TimeMs - middle.TimeMs;
+        double left = 60000 / before.Bpm, right = 60000 / next.Bpm;
+        int count = (int)Math.Round(gap / right);
+        double stop = i + 2 == lines.Count ? endMs : lines[i + 2].TimeMs;
+        if (count is < 4 or > 16 || Math.Abs(gap - count * right) > 8 ||
+            middle.TimeMs - before.TimeMs < 16 * left || stop - next.TimeMs < 15.9 * right ||
+            middle.Bpm <= before.Bpm || middle.Bpm >= next.Bpm ||
+            BeatModelRamp.Distance(peaks, middle.TimeMs) > Tolerance)
+            return false;
+
+        int Hits(double start, double period, int n) =>
+            Enumerable.Range(0, n).Count(k => BeatModelRamp.Distance(peaks, start + k * period) <= Tolerance);
+        int original = Hits(middle.TimeMs, 60000 / middle.Bpm, (int)Math.Round(gap * middle.Bpm / 60000));
+        return original <= 1 && Hits(middle.TimeMs, right, count) >= original + 2 &&
+            Hits(middle.TimeMs - 16 * left, left, 16) >= 12 && Hits(next.TimeMs, right, 16) >= 8;
     }
 
     // Compare both phases of the half-tempo grid. Strong offbeats rule out halving a real fast run.

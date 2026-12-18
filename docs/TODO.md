@@ -57,17 +57,20 @@ Nothing open. T1-T6 done, parity 45/45 (rechecked 2026-10-18).
 - [ ] Phase check by ear of the beat-head phase on the 38 evaluation songs it made worse (M1LLI0N PP 0.951 → 0.579,
   IRIS 0.752 → 0.592): the sets improved (every set equal or better), single songs did not all.
 
-## Compare all and line placement (2026-12-17, E62-E63 in `PHASE1-STATUS.md`)
+## Auto-time previews and line placement (2026-12-18, E62–E93 in `PHASE1-STATUS.md`)
 
 - [x] Compare all lists every mode and previews the highest model match before Apply (E74).
 - [x] Check Yooh - RPG's short steps, 110 BPM section and closing slowdown. Compare all shows agreement near tempo changes (E75–E79).
 - [x] Recheck weak slow sections and both joins in Normal. Discount dense Beat model grids in Compare all (E80–E83).
 - [x] Check fast sections for alternating beats, follow repeated slowdowns and short subdivisions, and check missed runs in Compare all. Repeat local project checks with `timing-eval project-check` (E84–E89).
-- [ ] Review the early slowdown and the return near 102 s in KillerBeast. Compare the two Machinegun references separately. Listen for missing short steps and check bar starts.
+- [x] Fit long regular steps and correct the false intermediate tempo near 102 s in KillerBeast (E90–E91).
+- [x] Preview Normal first with distinct backups. Keep common timing controls visible and manual modes under Advanced (E92–E93, supersedes the E74 default).
+- [ ] Refine the slowdown at 67.614–76.475 s and the beats near 215.2 s in KillerBeast. Compare the two Machinegun references separately. Listen for missing short steps and check bar starts.
+- [ ] Check where a backup beats Normal, including Flexible on Theory. Track absolute offset separately from aligned F10.
 - [ ] Test new multi-BPM maps independently. Inspect high model matches with low map agreement, missing tempo changes and absolute offset errors separately.
 - [ ] Check the first bar and same-tempo measure resets separately from beat accuracy. Listen across the short steps on other songs.
 - [x] Runs on Linux (`tools/run-linux.sh`).
-- [ ] Click through Compare all in the window and listen to a chosen drift row on a live song.
+- [ ] Listen to Normal and a backup on a live song. Check Advanced on the Windows desktop.
 - [x] Later red lines one beat off the map's: 68 → 54 of 281 (E64, `timing-eval sections-on-bar`).
 - [ ] Lines 2-4 beats off the map's change (101 of 284) and changes with no line near (most on E/F maps).
 - [x] Aligned F10's shift is stable on half-tempo and skewed grids (E67; earlier numbers are not comparable).

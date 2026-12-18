@@ -4,6 +4,65 @@ namespace TimingAnalyzer.Core.Tests;
 
 public class PulseTransitionsTests
 {
+    [Fact]
+    public void LongStaircaseRequiresBothHalvesAndIndependentEndpoints()
+    {
+        var expected = new List<TimingSection> { new(1000, 90) };
+        double at = 17000;
+        for (int bpm = 95; bpm <= 150; bpm += 5)
+        {
+            expected.Add(new(at, bpm));
+            at += 8 * 60000.0 / bpm;
+        }
+        double end = at + 16000;
+        var heard = BeatModelTiming.GridBeats(expected, 1000, end);
+        var raw = new[] { new TimingSection(1000, 180), new TimingSection(17000, 190),
+            expected[3], expected[6], expected[9], expected[^1] };
+        var result = BeatModelRamp.LongSteps(raw, heard, end);
+        Assert.NotNull(result);
+        Assert.Equal(expected.Count, result.Count);
+        foreach (var (reference, actual) in expected.Zip(result))
+        {
+            Assert.Equal(reference.Bpm, actual.Bpm, 6);
+            Assert.Equal(reference.TimeMs, actual.TimeMs, 6);
+        }
+        Assert.Null(BeatModelRamp.LongSteps(raw, heard.Where(t => t >= 17000).ToArray(), end));
+        Assert.Null(BeatModelRamp.LongSteps(raw, heard.Where(t => t < expected[^1].TimeMs).ToArray(), end));
+        Assert.Null(BeatModelRamp.LongSteps(raw,
+            heard.Where(t => t < expected[7].TimeMs || t >= expected[^1].TimeMs).ToArray(), end));
+    }
+
+    [Fact]
+    public void RestoreTheNextTempoOnlyAcrossASpuriousStepOnItsGrid()
+    {
+        TimingSection[] input = [new(1000, 120), new(13000, 150), new(17000, 180)];
+        var envelope = new double[26000];
+        var outside = BeatModelTiming.GridBeats(input, 1000, envelope.Length)
+            .Where(t => t <= 13000 || t >= 17000);
+        var peaks = outside.Append(13333).Append(13667).Order().ToArray();
+        var result = PulseTransitions.Refine(input, envelope, peaks, envelope.Length);
+        Assert.Equal(180, result[1].Bpm);
+        Assert.Equal(input[1].TimeMs, result[1].TimeMs);
+        Assert.Same(input, PulseTransitions.Refine(input, envelope,
+            BeatModelTiming.GridBeats(input, 1000, envelope.Length), envelope.Length));
+        var shifted = input.ToArray();
+        shifted[2] = new(17030, 180);
+        Assert.Same(shifted, PulseTransitions.Refine(shifted, envelope, peaks, envelope.Length));
+    }
+
+    [Fact]
+    public void FlexibleUsesMoreLinesOnlyWhereOneTempoNoLongerFits()
+    {
+        var steady = Enumerable.Range(0, 49).Select(i => new TrackedBeat(1000 + i * 500 + (i % 2) * 4, 1)).ToArray();
+        Assert.Single(DriftLines.Flexible(steady));
+        var turning = steady.Select((p, i) => p with { TimeMs = p.TimeMs - Math.Max(0, i - 12) * 30 }).ToArray();
+        var grid = DriftLines.Flexible(turning);
+        Assert.Equal(2, grid.Count);
+        Assert.Equal(7000, grid[1].TimeMs);
+        Assert.Equal(60000.0 / 470, grid[1].Bpm, 6);
+        Assert.Empty(DriftLines.Flexible([]));
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(200)]

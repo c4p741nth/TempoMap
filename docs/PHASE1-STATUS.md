@@ -96,8 +96,60 @@ commit it with that task. A new run resumes from the first task that is not `don
 | E75–E79 Short tempo changes and local model match | done | base 39bd5ba | Normal fits short steps and a closing slowdown. Compare all shows agreement near changes. [Checks](#e75e79-checks) |
 | E80–E83 Slow sections and dense Beat model grids | done | base a99f662 | Normal checks the tempo on the section alone and verifies both joins. Compare all discounts extra Beat model lines. [Checks](#e80e83-checks) |
 | E84–E89 Fast pulses and repeated tempo changes | done | base c899aa7 | Normal checks alternating beats and follows short changes through subdivisions. Compare all checks missed runs. Added local project regression checks. [Checks](#e84e89-checks) |
+| E90–E93 Normal and alternative grids | done | base 2edba02 | Normal fits long regular steps and checks early returns to tempo. Auto-time previews Normal with distinct backups. Timing tools keeps the most used controls visible. [Checks](#e90e93-checks) |
 
 Status values: `todo`, `in-progress`, `done`, `blocked`.
+
+## E90–E93 checks
+
+E90 checks the original sections before selecting a whole-song grid. The merged grid on
+Skratch Education Lv-1 had only 200, 210 and 199.973 BPM. With `CoreTiming.FitLongSteps`
+on by default, Normal tries regular changes lasting over 30 seconds, including a half-speed
+opening. Each half and both 24-beat anchors need at least 85% beat support within 15 ms.
+The local FLAC produced all 21 reference BPMs from 100 to 200, with at most 1 ms of error
+per red line. Unshifted beat F10 went from 0.6714 to 1.0000. The model match was 86%
+and Changes was 85%. The reference was used only for evaluation.
+
+E91 checks short intermediate steps introduced by ramp fitting. With ramps disabled,
+the 183 BPM step at 101.977 s in KillerBeast disappeared. Only one of its ten beats had
+model support. Under `RefinePulseTransitions`, the following tempo can start early if both
+sides are stable, the grid lands within 8 ms and at least two more beats match. Returning
+to 220 BPM at 101.977 s cleared the misses through 110.158 s. F10 rose from 0.9725 to
+0.9828. Normal still has 34 lines against 44. Its first slowdown begins 839 ms late and
+uses coarse steps. Between 67.614 and 76.475 s, 13 of 34 reference beats missed by over
+10 ms. Two more missed near 215.2 s. Substituting the first slowdown from the project
+for diagnosis alone gave 0.9983.
+
+E92 replaces the old highest-score preview with **Normal + alternatives**. The editor
+and project check use `ModeCandidate.ForPreview`. Prefer Normal if available, then
+rank backups by unrounded model match. Hide grids matching at least 98% of the longer
+beat list within 10 ms at preview precision, without shifting. A weaker backup below 50%
+needs at least 50% on Changes. Keep one distinct grid per family. Smooth selects among
+fixed spans, Live follows hits, Pulse uses the beat model and Flexible varies the span
+while keeping trusted hits within 10 ms. All use the audio alone. E93 keeps Snap to
+onsets, Fit offset and BPM scaling visible. Advanced holds manual modes and section tools.
+Existing Compare all settings migrate to the new default.
+
+The Linux comparison covered 219 entries. All nine local projects passed
+`timing-eval project-check artifacts/local-e93/projects.tsv` with the new preview floors.
+The third column still measures the E83 baseline, now with `FitLongSteps`,
+`RefinePulseTransitions` and `PenalizeMissedRuns` off. Normal improved on two projects
+and held on seven. Theory illustrates the value of backups at 0.4810 F10 on Normal
+versus 0.6757 on Flexible.
+
+On the other 210 osu! entries, Normal's F10 and aligned F10 stayed the same. Switching
+the initial preview from highest match to Normal changed mean unshifted F10 from
+0.214844 to 0.217513 and mean aligned F10 from 0.877042 to 0.847130 (16 better,
+52 worse). On 54 entries a visible backup improved aligned F10 by over two percentage
+points. Selecting by reference in hindsight would give 0.889978. This is an upper bound
+for these previews. The app has no reference when choosing.
+
+Core passed 68/68. Editor passed 281/282 with the existing Linux atomic replacement
+failure. Removing the new checks temporarily failed the targeted tests. Release builds
+and archive checks passed for Linux and Windows x64. The installed Linux assemblies
+decoded the FLAC, switched through all five sets and returned to the same Normal preview
+without applying edits. Checked the window at 900×500, 1366×768 and 1440×900 with
+playback stubbed. Windows execution and listening remain open.
 
 ## E84–E89 checks
 
@@ -335,6 +387,10 @@ Synthetic checks covered smooth drift, steady beats, fixed delay, phase jumps, o
 Linux App and eval built. Core passed 46/46. Editor passed 276/277 with the known file-lock failure.
 
 ## Last stop
+
+- 2026-12-18 · Codex on Linux, base 2edba02. E90–E93 installed locally. Review the first
+  KillerBeast slowdown and the beats near 215.2 s. Compare absolute offsets separately from
+  aligned scores on songs where a backup beats Normal. Recheck the E93 project list.
 
 - 2026-12-18 · Codex on Linux, base c899aa7. E84–E89 installed locally. Reopen the app to load
   the new assemblies. Check the first slowdown in KillerBeast and the two Machinegun references,

@@ -101,26 +101,27 @@ public sealed partial class EditorViewModel : ObservableObject, IDisposable
                 "Manual SV: current green values stay fixed when BPM or timing changes. Undo restores the previous mode.";
         });
     }
-    /// <summary>Drift mode choices: beats per red line (4 = one bar in 4/4; 1 = a red line on every drum hit).</summary>
-    /// <summary>
-    /// Auto-time modes beside the one Auto-time button: Normal (multi-BPM, which gives the original single red line when
-    /// the song keeps one tempo, and the beat model's red lines where the per-song rule prefers them), Beat model (the
-    /// model's red lines for the whole song, whatever the rule says: for hard songs such as Camellia - Parallel Universe
-    /// Shifter, where the model scored 0.585 against the analyzer's 0.296 but Normal kept the analyzer), or drift with N
-    /// beats per red line (1 = a red line on every drum hit).
-    /// </summary>
+    /// <summary>Normal with automatically selected backups by default. Explicit modes remain in Advanced.</summary>
     public IReadOnlyList<string> AutoModes { get; } = [CompareMode, NormalMode, BeatModelMode, .. DriftBeatChoices.Select(DriftMode)];
     /// <summary>Beats per red line offered as drift modes.</summary>
     public static IReadOnlyList<int> DriftBeatChoices { get; } = [1, 4, 8, 16, 32];
     public static string DriftMode(int beats) => beats == 1 ? "Drift 1 beat" : "Drift " + beats.ToString(Invariant) + " beats";
-    /// <summary>Compare every mode and preview the one with the highest beat model agreement.</summary>
-    public const string CompareMode = "Compare all";
+    public const string CompareMode = "Normal + alternatives";
     public const string NormalMode = "Normal";
     public const string BeatModelMode = "Beat model";
     public bool BeatModelSelected => autoMode == BeatModelMode;
     public bool CompareSelected => autoMode == CompareMode;
     private string autoMode = CompareMode;
-    public string SelectedAutoMode { get => autoMode; set => SetProperty(ref autoMode, AutoModes.Contains(value) ? value : autoMode); }
+    public string SelectedAutoMode
+    {
+        get => autoMode;
+        set
+        {
+            string mode = value == "Compare all" ? CompareMode : value;
+            if (AutoModes.Contains(mode) && SetProperty(ref autoMode, mode))
+                OnPropertyChanged(nameof(CompareSelected));
+        }
+    }
     /// <summary>Beats per drift red line; 0 in Normal and Beat model modes.</summary>
     public int DriftBeatsPerLine => autoMode.StartsWith("Drift ", StringComparison.Ordinal) ? int.Parse(autoMode.Split(' ')[1], Invariant) : 0;
     public IReadOnlyList<TimingPoint> DisplayRedLines => preview ?? Edits.RedLines;
@@ -1324,7 +1325,7 @@ public sealed partial class EditorViewModel : ObservableObject, IDisposable
 
     private IReadOnlyList<ModeCandidate> modeCandidates = [];
     private ModeCandidate? selectedModeCandidate;
-    /// <summary>Compare all's answers, best agreement with the beat model first; empty after any other Auto-time.</summary>
+    /// <summary>Normal followed by distinct backup grids. Manual runs clear this list.</summary>
     public IReadOnlyList<ModeCandidate> ModeCandidates
     {
         get => modeCandidates;
@@ -1338,19 +1339,17 @@ public sealed partial class EditorViewModel : ObservableObject, IDisposable
         set { if (IsBusy || value is null || ReferenceEquals(value, selectedModeCandidate) || !modeCandidates.Contains(value)) return; selectedModeCandidate = value; OnPropertyChanged(); ShowCandidate(value); }
     }
 
-    /// <summary>
-    /// Rank by the unrounded estimate. Prefer Normal on a tie or when the model is unavailable.
-    /// </summary>
+    /// <summary>Preview Normal when available, otherwise the best remaining timing.</summary>
     public async Task CompareModesAsync(Func<AudioContent, Task<IReadOnlyList<ModeCandidate>>> compare)
     {
         IReadOnlyList<ModeCandidate> found = [];
         ModeCandidate? best = null;
         await AnalyzeLinesAsync(async audio =>
         {
-            found = await compare(audio);
-            best = found.MaxBy(c => (c.Agreement, c.Mode == NormalMode));
+            found = ModeCandidate.ForPreview(await compare(audio), audio.DurationMs);
+            best = found.FirstOrDefault();
             return best?.Detection ?? new MultiTimingDetection([], "no mode found a timing");
-        }, "Comparing every Auto-time mode...", null, oneLineAsSingle: true);
+        }, "Finding timing and alternatives...", null, oneLineAsSingle: true);
         if (best is null || !HasProposal) return;
         ModeCandidates = found;
         SelectedModeCandidate = best;
@@ -1358,22 +1357,31 @@ public sealed partial class EditorViewModel : ObservableObject, IDisposable
 
     private void ShowCandidate(ModeCandidate candidate)
     {
-        string note = candidate.Mode == BeatModelMode ? BeatModelNote : "";
+        string note = candidate.Name switch
+        {
+            "Pulse" => " Follows the beat model's peaks.",
+            ModeCandidate.Flexible => " Uses longer sections where the tempo stays steady.",
+            "Live" => " Follows individual drum hits.",
+            "Smooth" => " Follows gradual changes in tempo.",
+            _ => ""
+        };
         Func<MultiTimingProposal, MultiTimingProposal>? arrange = null;
         if (candidate.Mode.StartsWith("Drift ", StringComparison.Ordinal))
         {
             int beats = int.Parse(candidate.Mode.Split(' ')[1], Invariant);
-            note = DriftNote(beats); arrange = DriftArrange(beats);
+            arrange = DriftArrange(beats);
         }
         // A BPM typed into the proposal shown before is dropped with it, so it does not lock the next Auto-time unseen.
         CancelDrag(); Proposal = null; MultiProposal = null; ProposalOffsetText = ""; LockedBpmText = "";
         ShowDetection(candidate.Detection, note, arrange, oneLineAsSingle: candidate.Mode == NormalMode);
-        Status = CompareSummary(candidate) + " " + Status;
+        string count = modeCandidates.Count == 1 ? "1 set" : modeCandidates.Count.ToString(Invariant) + " sets";
+        string hint = "";
+        var best = modeCandidates.MaxBy(c => c.Agreement);
+        if (best?.Agreement > candidate.Agreement &&
+            ModeCandidate.Percent(best.Agreement) != ModeCandidate.Percent(candidate.Agreement))
+            hint = best.Name + " has a higher model match (" + ModeCandidate.Percent(best.Agreement) + "). ";
+        Status = candidate.Name + " · " + count + ". " + hint + Status;
     }
-
-    private string CompareSummary(ModeCandidate shown) =>
-        "Compare all: showing " + shown.Mode + " (" + ModeCandidate.Percent(shown.Agreement) + "); highest agreement with the beat model: " +
-        string.Join(", ", modeCandidates.Take(3).Select(c => c.Mode + " " + ModeCandidate.Percent(c.Agreement))) + ".";
 
     private async Task AnalyzeLinesAsync(Func<AudioContent, Task<MultiTimingDetection>> analyze, string working, string? note,
         Func<MultiTimingProposal, MultiTimingProposal>? arrange = null, bool oneLineAsSingle = false)
@@ -1404,7 +1412,7 @@ public sealed partial class EditorViewModel : ObservableObject, IDisposable
         // Played drums: a hint only, the 2026-10-18 probe could not measure most live songs (DrumWobble).
         string hint = detection.LiveDrums is { } live
             ? " The drums push and drag " + live.WobbleMs.ToString("0.0", Invariant) + " ms from beat to beat (" +
-              live.Beats.ToString(Invariant) + " beats measured): played live? For a red line on every drum hit, choose Drift 1 beat and Auto-time again."
+              live.Beats.ToString(Invariant) + " beats measured). Try Live if available, or Drift 1 beat under Timing tools → Advanced."
             : "";
         // The beat model's red lines were chosen over the analyzer's for this song (docs/PHASE4-STATUS.md N4).
         if (detection.BeatModelUsed) hint = " Timed by the beat model trained on ranked maps (the analyzer was less sure here); listen to the result." + hint;

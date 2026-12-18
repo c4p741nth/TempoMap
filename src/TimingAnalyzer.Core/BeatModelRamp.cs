@@ -53,6 +53,72 @@ public static class BeatModelRamp
         return Total(winner) >= Total(lines) + 4 ? winner : lines;
     }
 
+    // A long, regular staircase can start at half the tracker's pulse and end at full speed.
+    // Check the original sections before choosing between a merged grid and the model's lines.
+    public static IReadOnlyList<TimingSection>? LongSteps(IReadOnlyList<TimingSection> raw, double[] peaks, double endMs)
+    {
+        if (raw.Count < 6 || raw[^1].TimeMs - raw[1].TimeMs <= Options.RampMaxMs)
+            return null;
+        double start = raw[1].TimeMs;
+        double final = Math.Round(raw[^1].Bpm);
+        if (Math.Abs(raw[^1].Bpm - final) > 0.1 || final < Options.MinBpm || final > Options.MaxBpm)
+            return null;
+
+        int Hits(double time, double period, int count)
+        {
+            int hits = 0;
+            for (int k = 0; k < count; k++)
+                if (Distance(peaks, time + k * period) <= AnchorToleranceMs)
+                    hits++;
+            return hits;
+        }
+
+        const int anchor = BeatPhase.MinSectionBeats;
+        foreach (double scale in new[] { 1.0, 0.5 })
+        {
+            double initial = Math.Round(raw[0].Bpm * scale);
+            if (initial < Options.MinBpm || Math.Abs(initial - raw[0].Bpm * scale) > 0.1 ||
+                Math.Abs(final / initial - 1) < 0.25)
+                continue;
+            double period = 60000 / initial;
+            if (start - raw[0].TimeMs < anchor * period - AnchorToleranceMs ||
+                Math.Abs(Math.IEEERemainder(start - raw[0].TimeMs, period)) > AnchorToleranceMs ||
+                Hits(start - anchor * period, period, anchor) < MinAgreement * anchor)
+                continue;
+
+            foreach (int step in Options.RampStepBeats)
+            {
+                for (int count = 6; count <= 48; count++)
+                {
+                    double increment = (final - initial) / count;
+                    if (increment != Math.Round(increment))
+                        continue;
+                    var slope = new Slope(initial, increment, null);
+                    double at = start;
+                    int first = 0, second = 0;
+                    for (int j = 1; j < count; j++)
+                    {
+                        double length = slope.Period(j);
+                        int hits = Hits(at, length, step);
+                        if (j <= count / 2)
+                            first += hits;
+                        else
+                            second += hits;
+                        at += length * step;
+                    }
+                    if (Math.Abs(at - raw[^1].TimeMs) > LandingWindowMs || at - start <= Options.RampMaxMs ||
+                        at + anchor * 60000 / final > endMs ||
+                        first < MinAgreement * step * (count / 2) ||
+                        second < MinAgreement * step * (count - 1 - count / 2) ||
+                        Hits(at, 60000 / final, anchor) < MinAgreement * anchor)
+                        continue;
+                    return Compact(new(raw[0].TimeMs, initial), new(at, final), start, slope, count - 1, step);
+                }
+            }
+        }
+        return null;
+    }
+
     private static IReadOnlyList<TimingSection>? CorrectLevels(IReadOnlyList<TimingSection> lines,
         double[] peaks, double endMs)
     {

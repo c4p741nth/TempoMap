@@ -54,6 +54,8 @@ public sealed class CoreTiming : IDisposable
     public bool RestorePreMerge { get; set; } = true;
     /// <summary>Use the beat head to verify the tempo and phase on both sides of a gradual change.</summary>
     public bool RefineRamps { get; set; } = true;
+    /// <summary>Check long regular tempo steps before the whole-song model selection.</summary>
+    public bool FitLongSteps { get; set; } = true;
     /// <summary>Also look for a second ramp when the last tempo does not hold to the end.</summary>
     public bool RefineRampEnding { get; set; } = true;
     /// <summary>Verify suspicious pulse subdivisions in slow plateaus and fast endings.</summary>
@@ -151,6 +153,9 @@ public sealed class CoreTiming : IDisposable
             var (beat, down) = activations;
             downbeat = down;
             peaks = BeatModelTiming.Beats(beat);
+            if (FitLongSteps && BeatModelRamp.LongSteps(unmerged, peaks, audio.DurationMs) is { } steps)
+                return new(steps.Select(s => Shifted(s, lagMs)).ToList(), null, DetectionStatus(),
+                    Note: " Found regular tempo steps." + EdgeNote(lagMs));
             var modelLines = BeatModelTiming.Lines(peaks);
             if (BeatModelTiming.PreferModel(envelope, OsuSections(sections), OsuSections(modelLines), audio.DurationMs))
                 return new(Restored(audio, modelLines, unmerged, lagMs), null, DetectionStatus(),
@@ -235,10 +240,22 @@ public sealed class CoreTiming : IDisposable
     /// <see cref="BeatModelSelfBias"/>), best first.</summary>
     public IReadOnlyList<ModeCandidate> CompareModes(AudioContent audio, IReadOnlyList<int> driftBeats)
     {
-        var normal = DetectWithBeats(audio, out _, out var peaks);
+        var normal = DetectWithBeats(audio, out var tracked, out var peaks);
         var modes = new List<(string Mode, MultiTimingDetection Detection)> { (EditorViewModel.NormalMode, normal) };
         if (Heads(audio) is not null) modes.Add((EditorViewModel.BeatModelMode, DetectBeatModel(audio)));
-        foreach (int beats in driftBeats) modes.Add((EditorViewModel.DriftMode(beats), DetectDrift(audio, beats)));
+        double lagMs = LagMs(audio);
+        void AddTrack(string name, IReadOnlyList<TimingSection> lines)
+        {
+            if (lines.Count > 0)
+                modes.Add((name, new(lines.Select(s => Shifted(s, lagMs)).ToList(), Note: EdgeNote(lagMs))));
+        }
+        Stage("Fitting alternative grids");
+        AddTrack(ModeCandidate.Flexible, DriftLines.Flexible(tracked));
+        foreach (int beats in driftBeats)
+        {
+            CancellationToken.ThrowIfCancellationRequested();
+            AddTrack(EditorViewModel.DriftMode(beats), DriftLines.Fit(tracked, beats));
+        }
         var reference = peaks is { Length: >= 8 } ? ModelReference(peaks) : [];
         var candidates = new List<ModeCandidate>();
         TimingPoint[] alignedNormal = [];

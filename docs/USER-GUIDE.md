@@ -15,13 +15,18 @@ Applying a proposal asks before replacing red lines; green points are retained.
 Typing a BPM locks it, including when you type over a previous result and run Auto-time again.
 Only offset is fitted. Clear the BPM box to detect BPM automatically again.
 
-**Compare all** (the default) previews the highest **model match** score. Normal wins a tie for
-first place and is the fallback when scores are unavailable. Choose another row beside **Apply**
-to preview it. Your timing stays unchanged until you confirm Apply.
+**Normal + alternatives** is the default. Start with **Normal** and listen across a tempo
+change. If the clicks miss the beat, use the list beside **Apply** to try a different grid.
+Switching sets only changes the preview. Confirm **Apply** to replace the red lines.
 
-The percentage measures how closely beats across the song match the model within 10 ms after
+The list shows up to five distinct sets, including Normal. **Smooth** follows gradual changes,
+**Live** follows individual drum hits, **Flexible** adjusts the length of each section to fit
+the hits, and **Pulse** uses the beat model directly. Similar grids are hidden. If Normal
+is unavailable, the first choice is the remaining grid with the highest model match.
+
+**Model match** measures how closely beats across the song match the model within 10 ms after
 allowing one constant time shift. Short tempo changes and the exact placement of red lines can
-differ from an osu! map even with a high score. Beat model loses nine percentage points because
+differ from an osu! map even with a high score. Pulse loses nine percentage points because
 it uses the same beats for detection and scoring. If it adds many more red lines than Normal,
 its whole-song score loses up to nine more points.
 
@@ -31,7 +36,7 @@ is hidden when fewer than four model beats fall in those windows. It cannot flag
 Normal missed entirely. Only the first nine-point adjustment applies to Changes.
 
 If a grid misses at least eight consecutive steady model beats by over an eighth of a beat
-and over 15 ms, Compare all also checks Changes. When Changes is at most 50% and lower
+and over 15 ms, Auto-time also checks Changes. When Changes is at most 50% and lower
 than model match, the whole-song score loses up to five points. A brief offset or a
 missing Changes estimate does not trigger this adjustment.
 
@@ -42,10 +47,12 @@ or three quarters of the original if both halves and both transitions support th
 On multi-tempo songs it also checks which beats carry the pulse in fast sections. It can
 follow repeated slowdowns, short double-time passages and subdivisions below 60 BPM
 when the audio supports a path back to a steady grid.
-Listen across the changes and near the end.
-If the clicks stay on the beat, you can apply Normal directly. Try **Drift** if the clicks
-gradually slip out of time, as can happen with live drums.
-The detector can choose half/double tempo or miss short/quiet transitions; hand editing and section tools help.
+It also checks for long, evenly spaced tempo steps before merging them into larger sections.
+
+In **Timing tools**, use **Snap to onsets** to move selected lines to nearby attacks or
+**Fit offset** to align a section with its beats. If the clicks are twice as fast or slow,
+use **÷2** or **×2** under **Multiply BPM**. **Advanced** contains the section tools and
+the manual Auto-time modes. Choose **Normal + alternatives** there to restore the default.
 
 ## Navigate and listen
 
