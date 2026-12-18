@@ -342,7 +342,7 @@
                 </StackPanel>
                 <ComboBox x:Name="ModeCandidatesBox" MinWidth="230" ItemsSource="{Binding ModeCandidates}" SelectedItem="{Binding SelectedModeCandidate, Mode=TwoWay}"
                           IsVisible="{Binding HasModeCandidates}" AutomationProperties.Name="Compared Auto-time modes"
-                          ToolTip.Tip="Normal is shown first. Try another set before Apply. Model match and changes allow one overall shift. Hits counts clear drum attacks within 10 ms of a beat. Kick hits checks repeated bass drums against beats and half beats." />
+                          ToolTip.Tip="Normal previews first. Beat accepts synchronized half or double tempo. Grid counts every beat. Changes checks Beat around tempo changes. All three compare with the model within 10 ms after one shift of up to 50 ms. Hits checks drum attacks without shifting. Kick hits includes half beats." />
             </WrapPanel>
             </Border>
             <!-- Shift: fine-tune red lines by a fraction of their beat or by milliseconds, and their BPM by a step. -->

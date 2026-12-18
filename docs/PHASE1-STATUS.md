@@ -99,9 +99,89 @@ commit it with that task. A new run resumes from the first task that is not `don
 | E90–E93 Normal and alternative grids | done | base 2edba02 | Normal fits long regular steps and checks early returns to tempo. Auto-time previews Normal with distinct backups. Timing tools keeps the most used controls visible. [Checks](#e90e93-checks) |
 | E94–E97 Fractional ramps and attack timing | done | base ece8956 | Normal fits gradual changes locally. Hits checks the actual offset. Live remains available for played drums. [Checks](#e94e97-checks) |
 | E98–E102 Repeated kicks, short changes and BPM lock | done | base 3f6c496 | Normal follows drifting kicks and recovers short changes between steady sections. Steady keeps the original tempo. [Checks](#e98e102-checks) |
-| E103 Short tempo changes across encodings | done | base 706e952 | Normal checks later return beats when extra peaks move the boundary. [Checks](#e103-checks) |
+| E103 Short tempo changes across encodings | done | da985bc | Normal checks later return beats when extra peaks move the boundary. [Checks](#e103-checks) |
+| E104 Multi-BPM pulse runs | done | base da985bc | Check tempo ratios, stepped slowdowns and missed runs. Weight weak transitions in Compare all. [Checks](#e104-checks) |
+| E105 Half and double tempo | done | base da985bc | Show Beat and Grid separately. Rank backups by adjusted beat alignment. [Checks](#e105-checks) |
 
 Status values: `todo`, `in-progress`, `done`, `blocked`.
+
+## E105 checks
+
+Normal stays first. Beat accepts synchronized half or double tempo in either direction.
+An extra beat needs to sit within 10 ms of the midpoint, with its neighbours on the
+slower grid and a second consecutive subdivision. Grid keeps the strict F10 count.
+Changes uses Beat in Normal's transition windows. The preview compares all three to the
+beat model with one constant shift of at most 50 ms. Hits still uses the actual offset.
+Model self-bias, line density and transition penalties affect the order of backups only.
+Normal's automatic attack correction and repeated-drum checks still use strict agreement.
+`CoreTiming.AllowHalfDoubleTempo` defaults on. Turning it off restored E104 model
+scores and identical Normal lines on all four development inputs.
+
+`timing-eval run` and `show` report both raw and aligned Beat alongside strict F10.
+Map scores below use the local reference and one whole-song shift, except Raw Beat.
+A positive shift means the proposed grid is later. The comparison never moves a line.
+
+| Input                                             | Model Beat | Model Grid | Changes | Map Beat | Map Grid | Raw Beat | Shift ms |
+| ------------------------------------------------- | ---------: | ---------: | ------: | -------: | -------: | -------: | -------: |
+| M1LLI0N PP                                        |      90.9% |      89.5% |   70.6% |    98.8% |    98.8% |     0.0% |    23.31 |
+| Parallel Universe Shifter                         |      60.2% |      52.5% |   32.9% |    59.3% |    54.0% |     2.4% |    21.25 |
+| Electromagnetic Stealth Girl Born In Philadelphia |      89.9% |      72.0% |   82.1% |    98.1% |    98.1% |    36.4% |    12.54 |
+| OOPARTS                                           |      82.5% |      75.8% |   73.0% |    83.8% |    83.8% |    38.8% |    15.65 |
+
+On Parallel Universe Shifter, using the same 21.25 ms shift throughout, Beat reached
+100% at 190.251–215.900 s (131 vs 262 BPM) and 378.938–404.710 s (220 vs 440).
+These checks omit the last 10 ms before each new red line. The corresponding maximum
+errors on the subdivided grid were 2.79 and 0.97 ms after alignment, 24.03 and
+20.27 ms before. At 221.452–231.052 s Normal stayed at 131 BPM while the map used
+100 BPM. Aligned Beat was zero for that passage.
+
+All 203 E104 inputs reproduced the Normal line counts, raw and aligned strict F10
+and shifts. Aligned Beat exceeded aligned Grid on 60 inputs and tied on 143.
+This measures the effect of the scoring rule on the same predictions. The ten
+project checks passed. Core passed 82/82 and Editor 293/294 with the known Linux
+file-lock failure. Disabling midpoint credit in a separate copy failed five tests.
+Removing the hint comparison failed its test. Linux and win-x64 archives passed
+round-trip and checksum checks. The Linux desktop shortcut opened Electromagnetic
+and Auto displayed both scores. Windows execution and listening remain unchecked.
+
+## E104 checks
+
+Normal checks the beat level against adjacent sections, model peaks and the onset envelope.
+For a spurious acceleration before a large drop, try whole-percent slowdowns with one, two
+or four beats per step. Require a unique fit supported by both plateaus, interior attacks
+and an accented landing. A continuous model run can replace a poorly matched section for
+a tempo change or a faster pulse. The old grid resumes in its original phase.
+`CoreTiming.RefinePulseRuns` defaults on. Switching it off restored all four E103 Normal
+grids exactly. Turning it back on reproduced the E104 grids.
+
+Compare all discounts weak transitions by the gap between overall and local agreement
+times the share of model beats near changes, capped at 15% of that gap. Overlapping windows
+count once. Use the larger of this and the existing missed-run discount. Both are controlled
+by `PenalizeMissedRuns`. The score measures agreement with the model, which sometimes
+favours extra subdivisions. Normal still previews first.
+
+Linux, E103 → E104, Apply precision. F10 uses a 10 ms tolerance. Aligned F10 removes one
+constant offset per prediction. The last column reruns E104 with waveform edge alignment
+off. The four local MP3 maps were development examples.
+
+| Input                                             | Normal lines |         Raw F10 |     Aligned F10 | Edge off, raw F10 |
+| ------------------------------------------------- | -----------: | --------------: | --------------: | ----------------: |
+| M1LLI0N PP                                        |      16 → 22 | 0.0029 → 0.0000 | 0.9575 → 0.9876 |            0.9856 |
+| Parallel Universe Shifter                         |      28 → 39 | 0.0240 → 0.0235 | 0.3152 → 0.5400 |            0.5320 |
+| Electromagnetic Stealth Girl Born In Philadelphia |      10 → 10 | 0.3194 → 0.3642 | 0.8598 → 0.9810 |            0.9810 |
+| OOPARTS                                           |      19 → 27 | 0.3717 → 0.3876 | 0.6586 → 0.8381 |            0.3192 |
+
+Of 203 paired inputs, aligned F10 rose on 25 and held on 178. Raw F10 rose on 11, held
+on 178 and fell on 14, with a maximum loss of 0.00835 or less. The remaining 199 inputs
+include 186 selections, ten project checks and separate checks of My Dearest, Dynamite
+and Billie Jean. Inputs include other versions of the same songs. The last thirteen
+grids were unchanged. No overall waveform offset adjustment was made.
+
+Core passed 82/82. Editor passed 286/287 with the existing Linux file-lock failure.
+In an isolated copy, discarding the new grids failed seven focused cases and removing
+the transition discount failed the new Editor check. Linux and win-x64 packages passed
+archive checks. The installed Linux shortcut opened Electromagnetic on a virtual display.
+Auto showed ten lines and a range of 110–132.01 BPM. No listening test or Windows run.
 
 ## E103 checks
 
@@ -512,6 +592,14 @@ Synthetic checks covered smooth drift, steady beats, fixed delay, phase jumps, o
 Linux App and eval built. Core passed 46/46. Editor passed 276/277 with the known file-lock failure.
 
 ## Last stop
+
+- 2026-12-18 · E105 on base da985bc. Installed on Linux. See [beat and grid checks](#e105-checks).
+  Next, check the 100 BPM section of Parallel Universe Shifter, its short ramps and
+  absolute timing on other recordings. Keep synchronized octave choices available.
+
+- 2026-12-18 · E104 on base da985bc. Installed on Linux. See [paired checks](#e104-checks).
+  Next, review the 262 and 440 BPM passages in Parallel Universe Shifter, the return to
+  234 BPM in M1LLI0N PP and the final acceleration in OOPARTS on fresh audio.
 
 - 2026-12-18 · E103 on base 706e952, installed on Linux. See the [encoding checks](#e103-checks).
   Next, try other recordings with short changes and check playback on Windows.

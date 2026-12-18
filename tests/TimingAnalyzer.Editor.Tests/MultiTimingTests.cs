@@ -265,6 +265,21 @@ public class MultiTimingTests
     }
 
     [Fact]
+    public async Task BackupHintUsesTheDisplayedBeatScoreAndKeepsNormalFirst()
+    {
+        var vm = await Loaded(new TimingPoint(0, 500));
+        var normal = new ModeCandidate("Normal", new([new(0, 500)]), 0.80, BeatAlignment: 0.85, ExactGridMatch: 0.70);
+        var backup = new ModeCandidate("Flexible", new([new(60, 500)]), 0.82, BeatAlignment: 0.83, ExactGridMatch: 0.78);
+        await vm.CompareModesAsync(_ => Task.FromResult<IReadOnlyList<ModeCandidate>>([backup, normal]));
+        Assert.Same(normal, vm.SelectedModeCandidate);
+        Assert.DoesNotContain("Flexible", vm.Status);
+        backup = backup with { BeatAlignment = 0.92 };
+        await vm.CompareModesAsync(_ => Task.FromResult<IReadOnlyList<ModeCandidate>>([backup, normal]));
+        Assert.Same(normal, vm.SelectedModeCandidate);
+        Assert.Contains("Flexible has better beat alignment (92 %)", vm.Status);
+    }
+
+    [Fact]
     public async Task LiveDrumsSuggestTheMorePreciseGridWithoutApplyingIt()
     {
         var vm = await Loaded(new TimingPoint(0, 500));

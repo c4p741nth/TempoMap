@@ -1394,9 +1394,14 @@ public sealed partial class EditorViewModel : ObservableObject, IDisposable
         if (candidate.Detection.LiveDrums is not null && live?.AttackAgreement >= 0.8 &&
             live.AttackAgreement > candidate.AttackAgreement + 0.1)
             hint = "Try Live for played drums (" + ModeCandidate.Percent(live.AttackAgreement) + " hits). ";
-        else if (!candidate.KickHits && best?.Agreement > candidate.Agreement &&
-            ModeCandidate.Percent(best.Agreement) != ModeCandidate.Percent(candidate.Agreement))
-            hint = best.Name + " has a higher model match (" + ModeCandidate.Percent(best.Agreement) + "). ";
+        else if (!candidate.KickHits && best?.Agreement > candidate.Agreement)
+        {
+            double? top = best.BeatAlignment ?? best.Agreement;
+            double? current = candidate.BeatAlignment ?? candidate.Agreement;
+            if (top > current && ModeCandidate.Percent(top) != ModeCandidate.Percent(current))
+                hint = best.Name + (best.BeatAlignment.HasValue ? " has better beat alignment (" : " has a higher model match (") +
+                    ModeCandidate.Percent(top) + "). ";
+        }
         Status = candidate.Name + " · " + count + ". " + hint + Status;
     }
 

@@ -6,6 +6,86 @@ public class GridAgreementTests
 {
     private static readonly TimingPoint[] TwoSections = [new(100, 500), new(5100, 400)];
 
+    [Theory]
+    [InlineData(110)]
+    [InlineData(131)]
+    [InlineData(220)]
+    public void SynchronizedHalfAndDoubleTempoMatchThePulseInEitherDirection(double bpm)
+    {
+        double step = 60000 / bpm;
+        TimingPoint[] slow = [new(0, step)];
+        TimingPoint[] fast = [new(0, step / 2)];
+        foreach (var score in new[] { GridAgreement.Score(slow, fast, 20 * step),
+            GridAgreement.Score(fast, slow, 20 * step) })
+        {
+            Assert.Equal(1, score.BeatF10, 9);
+            Assert.Equal(1, score.AlignedBeatF10, 9);
+            Assert.Equal(2.0 / 3, score.F10, 9);
+            Assert.Equal(2.0 / 3, score.AlignedF10, 9);
+        }
+    }
+
+    [Fact]
+    public void OnlyOneSmallShiftIsAllowedInPreview()
+    {
+        TimingPoint[] reference = [new(0, 500)];
+        var late = GridAgreement.Score(reference, [new(25, 250)], 10000, maxShiftMs: 50);
+        Assert.Equal(0, late.BeatF10);
+        Assert.Equal(1, late.AlignedBeatF10);
+        Assert.Equal(25, late.ShiftMs);
+        foreach (double step in new[] { 500.0, 250.0 })
+        {
+            var offbeat = GridAgreement.Score(reference, [new(step / 2, step)], 10000, maxShiftMs: 50);
+            Assert.Equal(0, offbeat.BeatF10);
+            Assert.Equal(0, offbeat.AlignedBeatF10);
+        }
+        var drift = GridAgreement.Score(reference, [new(0, 251)], 50000, maxShiftMs: 50);
+        Assert.True(drift.AlignedBeatF10 < 0.2);
+    }
+
+    [Fact]
+    public void UnrelatedRatiosAndAnIsolatedExtraBeatGetNoCredit()
+    {
+        TimingPoint[] reference = [new(0, 400)];
+        TimingPoint[][] others = [[new(0, 300)], [new(0, 100)], [new(0, 400), new(4000, 200), new(4400, 400)]];
+        foreach (var other in others)
+        {
+            var score = GridAgreement.Score(reference, other, 12000);
+            Assert.Equal(score.F10, score.BeatF10, 9);
+            Assert.True(score.BeatF10 < 1);
+        }
+    }
+
+    [Fact]
+    public void BeatAlignmentTracksLocalTempoLevelsAndExposesBadTransitions()
+    {
+        TimingPoint[] reference = [new(0, 500)];
+        TimingPoint[] normal = [new(0, 500), new(5000, 250), new(10000, 1000)];
+        var score = GridAgreement.Score(reference, normal, 20000);
+        Assert.Equal(1, score.BeatF10);
+        Assert.True(score.F10 < 0.9);
+        Assert.Equal(1, GridAgreement.TransitionF10(reference, normal, normal, 20000, out _, true));
+        Assert.True(GridAgreement.TransitionF10(reference, normal, normal, 20000) < 0.9);
+        TimingPoint[] wrong = [new(0, 500), new(5050, 250), new(10000, 1000)];
+        Assert.True(GridAgreement.TransitionF10(reference, wrong, normal, 20000, out _, true) < 0.8);
+        var row = new ModeCandidate("Normal", new(normal), 0.8, 1, BeatAlignment: 1, ExactGridMatch: 0.75);
+        Assert.Contains("Beat 100 % · Grid 75 % · changes 100 %", row.ToString());
+    }
+
+    [Fact]
+    public void WeakChangesLoseOnlyTheirShareOfTheSongAndOverlapsCountOnce()
+    {
+        TimingPoint[] flat = [new(0, 500)];
+        TimingPoint[] changes = [new(0, 500), new(5000, 400), new(5800, 500)];
+        double? local = GridAgreement.TransitionF10(flat, flat, changes, 50000, out double share);
+        Assert.Equal(1, local);
+        Assert.Equal(0.1, share, 6);
+        Assert.Equal(0.05, GridAgreement.TransitionPenalty(0.8, 0.3, share), 6);
+        Assert.Equal(0.075, GridAgreement.TransitionPenalty(0.8, 0.3, 0.9), 6);
+        Assert.Equal(0, GridAgreement.TransitionPenalty(0.8, local, share));
+        Assert.Equal(0, GridAgreement.TransitionPenalty(0.8, null, share));
+    }
+
     [Fact]
     public void OnlySustainedMissesOnASteadyPulseDiscountTheWholeSong()
     {

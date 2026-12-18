@@ -22,7 +22,7 @@ internal static class ProjectRegression
             var decoded = AudioDecoder.Read(project.AudioPath ?? throw new InvalidDataException("Missing audio path."));
             var audio = AudioContent.Create(decoded.Mono, (int)decoded.Rate);
             using var core = new CoreTiming();
-            if (!core.RefinePulseTransitions || !core.PenalizeMissedRuns || !core.FitLongSteps ||
+            if (!core.AllowHalfDoubleTempo || !core.RefinePulseRuns || !core.RefinePulseTransitions || !core.PenalizeMissedRuns || !core.FitLongSteps ||
                 !core.FitGradualRamps || !core.VerifyAttackOffset || !core.TrackRepeatedDrums || !core.RecoverTempoBreaks)
                 throw new InvalidOperationException("Expected the pulse, offset and ranking checks to be enabled.");
             var modes = core.CompareModes(audio, EditorViewModel.DriftBeatChoices);
@@ -32,6 +32,11 @@ internal static class ProjectRegression
                 MultiTimingProposal.FromDetection(mode.Detection).Sections, audio.DurationMs).F10;
             double normalF10 = Score(normal), previewF10 = Score(preview);
 
+            if (modes.Any(m => m.Agreement.HasValue && (m.BeatAlignment is null || m.ExactGridMatch is null ||
+                m.BeatAlignment < m.ExactGridMatch)))
+                throw new InvalidOperationException("Expected separate beat and grid scores.");
+            core.AllowHalfDoubleTempo = false;
+            core.RefinePulseRuns = false;
             core.FitGradualRamps = false;
             core.TrackRepeatedDrums = false;
             core.RecoverTempoBreaks = false;
@@ -41,8 +46,9 @@ internal static class ProjectRegression
             core.PenalizeMissedRuns = false;
             var off = core.CompareModes(audio, EditorViewModel.DriftBeatChoices);
             double before = Score(off.Single(m => m.Mode == EditorViewModel.NormalMode));
-            bool unadjusted = off.Where(m => m.Mode != EditorViewModel.BeatModelMode).All(m =>
-                m.Agreement == core.ModelAgreement(audio, MultiTimingProposal.FromDetection(m.Detection).Sections));
+            bool unadjusted = off.All(m => m.BeatAlignment is null && m.ExactGridMatch is null) &&
+                off.Where(m => m.Mode != EditorViewModel.BeatModelMode).All(m =>
+                    m.Agreement == core.ModelAgreement(audio, MultiTimingProposal.FromDetection(m.Detection).Sections));
             bool ok = normalF10 >= normalFloor && previewF10 >= previewFloor &&
                 Math.Abs(before - baseline) <= 0.00005 && unadjusted;
             Console.WriteLine(FormattableString.Invariant(

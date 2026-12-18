@@ -74,6 +74,10 @@ public sealed class CoreTiming : IDisposable
     public bool RetrySlowSections { get; set; } = true;
     /// <summary>Check alternating beats and follow short changes between confirmed pulses.</summary>
     public bool RefinePulseTransitions { get; set; } = true;
+    /// <summary>Check missed pulse runs and tempo ratios in multi-section Normal results.</summary>
+    public bool RefinePulseRuns { get; set; } = true;
+    /// <summary>Count synchronized half and double tempo when comparing Auto-time sets.</summary>
+    public bool AllowHalfDoubleTempo { get; set; } = true;
     /// <summary>Discount sustained gaps in model support when ranking modes.</summary>
     public bool PenalizeMissedRuns { get; set; } = true;
     /// <summary>Discount extra red lines that let Beat model follow the peaks it is scored against.</summary>
@@ -285,8 +289,7 @@ public sealed class CoreTiming : IDisposable
 
     /// <summary>
     /// How well a timing's beats agree with the beat model's beats, 0-1: aligned F10 (<see cref="GridAgreement"/>) with the
-    /// model's beat peaks standing in for a map, so a constant offset does not count. An estimate known without the answer,
-    /// shown beside each mode by Compare modes; null without the model or with too few model beats.
+    /// model's beat peaks standing in for a map. Keep this strict for automatic corrections to Normal.
     /// </summary>
     public double? ModelAgreement(AudioContent audio, IReadOnlyList<TimingPoint> lines)
     {
@@ -305,8 +308,7 @@ public sealed class CoreTiming : IDisposable
     /// </summary>
     public const double BeatModelSelfBias = 0.09;
 
-    /// <summary>Every Auto-time mode on the same audio, each with its <see cref="ModelAgreement"/> (Beat model's less
-    /// <see cref="BeatModelSelfBias"/>), best first.</summary>
+    /// <summary>Rank modes by adjusted agreement. Keep the displayed scores independent of ranking penalties.</summary>
     public IReadOnlyList<ModeCandidate> CompareModes(AudioContent audio, IReadOnlyList<int> driftBeats)
     {
         var normal = Normal(audio, out var tracked, out var peaks, out var attacks, out var kickHits, out var alternative);
@@ -344,19 +346,24 @@ public sealed class CoreTiming : IDisposable
             }
             // Use Apply precision and one whole-song shift per mode, with Normal's windows shared by all modes.
             double end = peaks![^1] + 1;
-            var score = GridAgreement.Score(reference, points, end);
+            // Allow waveform and model latency, but don't realign a whole offbeat onto the pulse.
+            var score = GridAgreement.Score(reference, points, end, AllowHalfDoubleTempo ? 50 : double.PositiveInfinity);
             var aligned = points.Select(p => p with { Time = p.Time - score.ShiftMs }).ToArray();
             if (mode == EditorViewModel.NormalMode)
                 alignedNormal = aligned;
-            var local = GridAgreement.TransitionF10(reference, aligned, alignedNormal, end);
+            var local = GridAgreement.TransitionF10(reference, aligned, alignedNormal, end, out double changeShare,
+                AllowHalfDoubleTempo);
             double bias = mode == EditorViewModel.BeatModelMode ? BeatModelSelfBias : 0;
             double density = PenalizeDenseModel && mode == EditorViewModel.BeatModelMode
                 ? ModeCandidate.DensityPenalty(points.Count, alignedNormal.Length, score.PredictedBeats) : 0;
-            double agreement = Math.Max(0, score.AlignedF10 - bias - density);
+            double beat = AllowHalfDoubleTempo ? score.AlignedBeatF10 : score.AlignedF10;
+            double agreement = Math.Max(0, beat - bias - density);
             double? changes = local is { } value ? Math.Max(0, value - bias) : null;
             if (PenalizeMissedRuns)
-                agreement -= GridAgreement.MissedRunPenalty(peaks, aligned, agreement, changes);
-            candidates.Add(new(mode, detection, agreement, changes, hits, kickHits));
+                agreement -= Math.Max(GridAgreement.MissedRunPenalty(peaks, aligned, agreement, changes),
+                    GridAgreement.TransitionPenalty(agreement, changes, changeShare));
+            candidates.Add(new(mode, detection, agreement, AllowHalfDoubleTempo ? local : changes, hits, kickHits,
+                AllowHalfDoubleTempo ? beat : null, AllowHalfDoubleTempo ? score.AlignedF10 : null));
         }
         return candidates.OrderByDescending(c => c.Agreement ?? -1).ToList();
     }
@@ -396,7 +403,8 @@ public sealed class CoreTiming : IDisposable
         var points = lines.Select(s => Shifted(s, 0)).ToArray();
         if (RestorePreMerge && points.Length >= 2 && unmerged.Count > 0 && Heads(audio) is { } h)
             points = PreMergeLines.Restore(BeatGrid.Sort(points), BeatGrid.Sort(unmerged.Select(s => Shifted(s, 0))), audio.DurationMs, h.Beat, BeatModelTiming.Beats(h.Beat));
-        if ((RefineLocalSteps || RetrySlowSections || RefinePulseTransitions || FitGradualRamps) && peaks is not null && points.Length >= 2)
+        if ((RefineLocalSteps || RetrySlowSections || RefinePulseTransitions || FitGradualRamps || RefinePulseRuns)
+            && peaks is not null && points.Length >= 2)
         {
             var input = points.Select(p => new TimingSection(p.Time, p.Bpm)).ToArray();
             var refined = RefineLocalSteps ? LocalSteps.Refine(input, envelope, peaks, audio.DurationMs, lagMs) : input;
@@ -406,6 +414,8 @@ public sealed class CoreTiming : IDisposable
                 refined = PulseTransitions.Refine(refined, envelope, peaks, audio.DurationMs);
             if (FitGradualRamps)
                 refined = BeatModelRamp.FitGradual(refined, peaks, audio.DurationMs);
+            if (RefinePulseRuns)
+                refined = PulseRuns.Refine(refined, envelope, peaks, audio.DurationMs);
             if (!ReferenceEquals(input, refined))
                 return refined.Select(s => Shifted(s, lagMs)).ToList();
         }

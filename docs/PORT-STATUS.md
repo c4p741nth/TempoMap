@@ -28,6 +28,14 @@ Status values: `todo`, `in-progress`, `done`, `blocked`.
 
 ## Last stop
 
+- 2026-12-18 · E105 on base da985bc. Compare synchronized tempo levels separately
+  from strict grid agreement. Core passed 82/82. Parity reference and expected
+  data are unchanged. See [E105 checks](PHASE1-STATUS.md#e105-checks).
+
+- 2026-12-18 · E104 on base da985bc. Normal checks pulse runs and tempo ratios.
+  Core passed 82/82. The single-tempo parity path, reference and golden data are unchanged.
+  See [E104 checks](PHASE1-STATUS.md#e104-checks).
+
 - 2026-12-18 · E103 on base 706e952. Normal checks short changes across encodings.
   Core passed 74/74. Parity entry point, reference and expected results unchanged.
   See [E103 checks](PHASE1-STATUS.md#e103-checks).

@@ -59,7 +59,7 @@ Nothing open. T1-T6 done, parity 45/45 (rechecked 2026-10-18).
 - [ ] Phase check by ear of the beat-head phase on the 38 evaluation songs it made worse (M1LLI0N PP 0.951 → 0.579,
   IRIS 0.752 → 0.592): the sets improved (every set equal or better), single songs did not all.
 
-## Auto-time previews and line placement (2026-12-18, E62–E97 in `PHASE1-STATUS.md`)
+## Auto-time previews and line placement (2026-12-18, E62–E105 in `PHASE1-STATUS.md`)
 
 - [x] Compare all lists every mode and previews the highest model match before Apply (E74).
 - [x] Check Yooh - RPG's short steps, 110 BPM section and closing slowdown. Compare all shows agreement near tempo changes (E75–E79).
@@ -69,6 +69,9 @@ Nothing open. T1-T6 done, parity 45/45 (rechecked 2026-10-18).
 - [x] Preview Normal first with distinct backups. Keep common timing controls visible and manual modes under Advanced (E92–E93, supersedes the E74 default).
 - [x] Fit fractional tempo ramps, verify repeated attack times past 49 s, and display absolute Hits separately from model match. Check Billie Jean in Live (E94–E97).
 - [x] Track repeated kicks in dense mixes, keep Steady as a backup and explain the saved BPM lock (E98–E102).
+- [x] Verify pulse ratios, fit stepped slowdowns, recover sustained changes and discount weak transitions. See [E104](PHASE1-STATUS.md#e104-checks).
+- [x] Separate Beat from Grid and verify 131/262 and 220/440 BPM in Parallel Universe Shifter. See [E105](PHASE1-STATUS.md#e105-checks).
+- [ ] Check missed accelerations in M1LLI0N PP and OOPARTS and the 100 BPM section at 221.452–231.052 s in Parallel Universe Shifter. Measure absolute offset and test on fresh maps.
 - [ ] Listen across the sparse section of My Dearest (0:45–1:09). Check kick timing on new recordings and keep raw map agreement separate.
 - [ ] Review sparse slowdowns such as the return to 200 BPM in Dynamite. Keep the standard, taiko and mania offsets separate when testing. Listen to Normal and Before shift.
 - [ ] Refine the slowdown at 67.614–76.475 s and the beats near 215.2 s in KillerBeast. Compare the two Machinegun references separately. Listen for missing short steps and check bar starts.

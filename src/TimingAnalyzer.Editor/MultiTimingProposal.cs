@@ -12,7 +12,8 @@ public sealed record MultiTimingDetection(IReadOnlyList<TimingPoint> Sections, s
 
 /// <summary>One Auto-time mode's answer and how well its beats agree with the beat model's (0-1; null without the model).</summary>
 public sealed record ModeCandidate(string Mode, MultiTimingDetection Detection, double? Agreement,
-    double? TransitionAgreement = null, double? AttackAgreement = null, bool KickHits = false)
+    double? TransitionAgreement = null, double? AttackAgreement = null, bool KickHits = false,
+    double? BeatAlignment = null, double? ExactGridMatch = null)
 {
     public const string Flexible = "Flexible";
     public const string Steady = "Steady";
@@ -81,7 +82,8 @@ public sealed record ModeCandidate(string Mode, MultiTimingDetection Detection, 
     /// <summary>The list row: mode, red lines, agreement with the beat model.</summary>
     public override string ToString() => Name + " · " + Detection.Sections.Count.ToString(CultureInfo.InvariantCulture) +
         (Detection.Sections.Count == 1 ? " line · " : " lines · ") +
-        (Agreement.HasValue ? "model match " : "") + Percent(Agreement) +
+        (BeatAlignment.HasValue ? "Beat " + Percent(BeatAlignment) + " · Grid " + Percent(ExactGridMatch) :
+            (Agreement.HasValue ? "model match " : "") + Percent(Agreement)) +
         (TransitionAgreement.HasValue ? " · changes " + Percent(TransitionAgreement) : "") +
         (AttackAgreement.HasValue ? (KickHits ? " · kick hits " : " · hits ") + Percent(AttackAgreement) : "");
 }

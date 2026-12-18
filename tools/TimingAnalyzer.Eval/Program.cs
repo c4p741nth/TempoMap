@@ -261,7 +261,7 @@ if (args.Length >= 3 && args[0] == "show")
     if (predicted.Count > 0)
     {
         var score = GridAgreement.Score(reference, predicted, duration);
-        Console.WriteLine($"F10 {score.F10:0.000}  aligned {score.AlignedF10:0.000}  shift {score.ShiftMs:0.0}  median {score.MedianMs:0.0}  p90 {score.P90Ms:0.0}");
+        Console.WriteLine($"F10 {score.F10:0.000}  aligned {score.AlignedF10:0.000}  beat {score.BeatF10:0.000}  alignedBeat {score.AlignedBeatF10:0.000}  shift {score.ShiftMs:0.0}  median {score.MedianMs:0.0}  p90 {score.P90Ms:0.0}");
     }
     return 0;
 }
@@ -814,13 +814,13 @@ if (args.Length >= 2 && args[0] == "run")
         catch (Exception ex) { rows.Add((song, null, 0, 0, ex.GetType().Name + ": " + ex.Message)); }
     });
     Console.WriteLine($"algorithm {algorithm.Name}, {songs.Count} songs");
-    Console.WriteLine("set split  F10   rec10  prec10 half10  med ms  p90 ms  shift  alnF10  reds ref/pred  song");
+    Console.WriteLine("set split  F10   rec10  prec10 half10  med ms  p90 ms  shift  alnF10   beat alnBeat  reds ref/pred  song");
     foreach (var r in rows.OrderBy(r => r.Song.Set).ThenBy(r => r.Song.Split).ThenBy(r => r.Song.Name, StringComparer.Ordinal))
     {
         string name = r.Song.Name.Length > 58 ? r.Song.Name[..58] : r.Song.Name;
         Console.WriteLine(r.Score is { } s
-            ? $"{r.Song.Set,-3} {r.Song.Split,-5} {s.F10,5:0.000} {s.Within10,6:0.000} {s.Precision10,6:0.000} {s.HalfTempoWithin10,6:0.000} {s.MedianMs,7:0.0} {s.P90Ms,7:0.0} {s.ShiftMs,6:0.0} {s.AlignedF10,6:0.000}  {r.Reference,5}/{r.Predicted,-5}  {name}"
-            : $"{r.Song.Set,-3} {r.Song.Split,-5} {"-",5} {"",6} {"",6} {"",6} {"",7} {"",7} {"",6} {"",6}  {r.Reference,5}/{r.Predicted,-5}  {name}  ({r.Error})");
+            ? $"{r.Song.Set,-3} {r.Song.Split,-5} {s.F10,5:0.000} {s.Within10,6:0.000} {s.Precision10,6:0.000} {s.HalfTempoWithin10,6:0.000} {s.MedianMs,7:0.0} {s.P90Ms,7:0.0} {s.ShiftMs,6:0.0} {s.AlignedF10,6:0.000} {s.BeatF10,6:0.000} {s.AlignedBeatF10,7:0.000}  {r.Reference,5}/{r.Predicted,-5}  {name}"
+            : $"{r.Song.Set,-3} {r.Song.Split,-5} {"-",5} {"",6} {"",6} {"",6} {"",7} {"",7} {"",6} {"",6} {"",6} {"",7}  {r.Reference,5}/{r.Predicted,-5}  {name}  ({r.Error})");
     }
     Console.WriteLine();
     Console.WriteLine("summary (failed songs count as F10 = 0)");
@@ -832,6 +832,7 @@ if (args.Length >= 2 && args[0] == "run")
         double medianOfMedians = scored.Length == 0 ? double.NaN : scored.Select(s => s.MedianMs).Order().ElementAt(scored.Length / 2);
         int rampBeats = g.Sum(r => ramps.TryGetValue(r.Song, out var v) ? v.Beats : 0), rampHits = g.Sum(r => ramps.TryGetValue(r.Song, out var v) ? v.Hits : 0);
         Console.WriteLine($"  {g.Key.Set} {g.Key.Split,-5} n={g.Count(),3}  mean F10 {f.Average():0.000}  aligned {aligned.Average():0.000}  " +
+            $"beat {g.Average(r => r.Score?.BeatF10 ?? 0):0.000}  alignedBeat {g.Average(r => r.Score?.AlignedBeatF10 ?? 0):0.000}  " +
             $"F10>=0.9 {f.Count(x => x >= 0.9),3}  aligned>=0.9 {aligned.Count(x => x >= 0.9),3}  median med {medianOfMedians:0.0} ms  " +
             $"one red line {g.Count(r => r.Predicted == 1),3}  failed {g.Count(r => r.Score is null)}  " +
             $"ramp10 {(rampBeats == 0 ? "-" : (rampHits / (double)rampBeats).ToString("0.000", inv))} ({rampHits}/{rampBeats})");
