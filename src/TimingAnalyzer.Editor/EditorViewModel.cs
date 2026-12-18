@@ -74,7 +74,19 @@ public sealed partial class EditorViewModel : ObservableObject, IDisposable
     public string ProposalOffsetText { get => proposalOffsetText; set { if (SetProperty(ref proposalOffsetText, value)) RefreshProposalPreview(); } }
     private string lockedBpmText = "";
     /// <summary>Empty: detect the BPM. A number: lock it, so auto-time fits only the offset.</summary>
-    public string LockedBpmText { get => lockedBpmText; set { if (SetProperty(ref lockedBpmText, value ?? "")) OnPropertyChanged(nameof(AnalysisBpmText)); } }
+    public string LockedBpmText
+    {
+        get => lockedBpmText;
+        set
+        {
+            if (SetProperty(ref lockedBpmText, value ?? ""))
+            {
+                OnPropertyChanged(nameof(AnalysisBpmText));
+                OnPropertyChanged(nameof(AnalysisBpmLabel));
+            }
+        }
+    }
+    public string AnalysisBpmLabel => string.IsNullOrWhiteSpace(LockedBpmText) ? "BPM" : "Locked BPM";
     /// <summary>Typing locks the next analysis as well as editing a pending result; detector-filled values stay automatic.</summary>
     public string AnalysisBpmText
     {
@@ -1055,7 +1067,7 @@ public sealed partial class EditorViewModel : ObservableObject, IDisposable
             AnalysisToken.ThrowIfCancellationRequested();
             Proposal = AutoTimingProposal.FromDetection(detected, locked: bpm is not null);
             ProposalOffsetText = Proposal.OffsetMs is { } offset ? OsuPrecision.FormatTime(offset) : "";
-            Status = Proposal.Description;
+            Status = Proposal.Description + (bpm.HasValue ? ". Clear the BPM box and run Auto-time to detect tempo changes." : "");
         }
         catch (Exception ex) { Status = "Auto-time failed: " + ex.Message; }
         finally { IsBusy = false; }
@@ -1360,6 +1372,7 @@ public sealed partial class EditorViewModel : ObservableObject, IDisposable
         string note = candidate.Name switch
         {
             "Pulse" => " Follows the beat model's peaks.",
+            ModeCandidate.Steady => " Uses the original single tempo.",
             ModeCandidate.Flexible => " Uses longer sections where the tempo stays steady.",
             "Live" => " Follows individual drum hits.",
             "Smooth" => " Follows gradual changes in tempo.",
@@ -1381,7 +1394,7 @@ public sealed partial class EditorViewModel : ObservableObject, IDisposable
         if (candidate.Detection.LiveDrums is not null && live?.AttackAgreement >= 0.8 &&
             live.AttackAgreement > candidate.AttackAgreement + 0.1)
             hint = "Try Live for played drums (" + ModeCandidate.Percent(live.AttackAgreement) + " hits). ";
-        else if (best?.Agreement > candidate.Agreement &&
+        else if (!candidate.KickHits && best?.Agreement > candidate.Agreement &&
             ModeCandidate.Percent(best.Agreement) != ModeCandidate.Percent(candidate.Agreement))
             hint = best.Name + " has a higher model match (" + ModeCandidate.Percent(best.Agreement) + "). ";
         Status = candidate.Name + " · " + count + ". " + hint + Status;

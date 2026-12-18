@@ -28,6 +28,11 @@ Status values: `todo`, `in-progress`, `done`, `blocked`.
 
 ## Last stop
 
+- 2026-12-18 · Codex · E98–E102 on base 3f6c496. Normal can follow repeating drum
+  waveforms and recover a short change inside a fast single-tempo estimate. Core passed
+  73/73. No changes to the parity entry point, reference or expected results.
+  See [E98–E102 checks](PHASE1-STATUS.md#e98e102-checks).
+
 - 2026-12-18 · Codex · E94–E97 on base ece8956. Fixed overflow when measuring drum attacks
   and added local fractional ramp fitting for Normal. Core passed 71/71. CLI, reference and
   parity fixtures unchanged. See [E94–E97 checks](PHASE1-STATUS.md#e94e97-checks).

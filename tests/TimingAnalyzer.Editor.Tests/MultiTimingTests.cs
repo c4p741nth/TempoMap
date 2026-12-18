@@ -32,6 +32,18 @@ public class MultiTimingTests
     ]);
 
     [Fact]
+    public void KickScoresUseHalfBeatsAndKeepTheOriginalSingleTempoAvailable()
+    {
+        var steady = new MultiTimingDetection([new TimingPoint(0, 500)]);
+        var match = GridAgreement.KickMatch([0, 250, 510, 761], steady.Sections);
+        Assert.Equal(0.75, match);
+        var original = new ModeCandidate(ModeCandidate.Steady, steady, 0.45, AttackAgreement: match, KickHits: true);
+        Assert.Contains("kick hits 75 %", original.ToString());
+        var normal = new ModeCandidate(EditorViewModel.NormalMode, Mambo(), 0.8);
+        Assert.Equal([normal, original], ModeCandidate.ForPreview([original, normal], 80000));
+    }
+
+    [Fact]
     public async Task ProposesEverySectionAndAppliesThemInOneUndoStep()
     {
         var vm = await Loaded(new TimingPoint(0, 500));
@@ -356,12 +368,15 @@ public class MultiTimingTests
         await vm.AutoTimeAsync(Single, Multi, Drift);
         vm.LockedBpmText = "160";
         await vm.AutoTimeAsync(Single, Multi, Drift);
+        Assert.Equal("Locked BPM", vm.AnalysisBpmLabel);
+        Assert.Contains("Clear the BPM box", vm.Status);
         Assert.Equal(["multi", "multi", "drift 4", "single 160"], calls);
         Assert.StartsWith("Locked BPM: 160", vm.Status, StringComparison.Ordinal);
 
         // Beat model mode: the model's red lines for the whole song, as a list (never the one-line proposal), and it
         // says so; the BPM box still wins; without a model the mode explains itself instead of failing.
         vm.LockedBpmText = "";
+        Assert.Equal("BPM", vm.AnalysisBpmLabel);
         vm.SelectedAutoMode = EditorViewModel.BeatModelMode;
         Assert.Equal(0, vm.DriftBeatsPerLine);
         Task<MultiTimingDetection> Model(AudioContent a)

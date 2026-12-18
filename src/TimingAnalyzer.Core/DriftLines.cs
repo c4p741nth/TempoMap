@@ -97,28 +97,34 @@ public static class DriftLines
         double limit = Limit(beats, use, x, RepairBeats, groups) ?? 0;
         var kept = Enumerable.Range(0, beats.Count)
             .Where(k => beats[k].Weight > 0 && Math.Abs(beats[k].TimeMs - Time(x, k, RepairBeats, groups)) <= limit).ToArray();
+        var times = kept.Select(i => Math.Floor(beats[i].TimeMs + 0.5)).ToArray();
+        return Compact(times, flexible ? 10 : 0, kept);
+    }
+
+    internal static List<TimingSection> Compact(double[] times, double tolerance, int[]? indices = null)
+    {
         var lines = new List<TimingSection>();
         double previous = double.NaN;
-        double TimeAt(int i) => Math.Floor(beats[kept[i]].TimeMs + 0.5);
-        for (int i = 0; i + 1 < kept.Length;)
+        int Beat(int i) => indices?[i] ?? i;
+        for (int i = 0; i + 1 < times.Length;)
         {
-            double from = TimeAt(i);
+            double from = times[i];
             int last = i + 1;
-            if (flexible)
+            if (tolerance > 0)
             {
-                // Each hit constrains the range of beat lengths that keep the full group within 10 ms.
+                // Each hit constrains the range of beat lengths that keep the full group within tolerance.
                 double min = 0, max = double.PositiveInfinity;
-                for (int j = last; j < kept.Length && min <= max; j++)
+                for (int j = last; j < times.Length && min <= max; j++)
                 {
-                    double span = TimeAt(j) - from;
-                    int count = kept[j] - kept[i];
+                    double span = times[j] - from;
+                    int count = Beat(j) - Beat(i);
                     if (span / count >= min && span / count <= max)
                         last = j;
-                    min = Math.Max(min, (span - 10) / count);
-                    max = Math.Min(max, (span + 10) / count);
+                    min = Math.Max(min, (span - tolerance) / count);
+                    max = Math.Min(max, (span + tolerance) / count);
                 }
             }
-            double length = (TimeAt(last) - from) / (kept[last] - kept[i]);
+            double length = (times[last] - from) / (Beat(last) - Beat(i));
             i = last;
             if (length <= 0 || length == previous) continue;
             lines.Add(new TimingSection(from, 60000 / length));

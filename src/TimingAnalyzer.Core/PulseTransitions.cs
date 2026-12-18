@@ -6,6 +6,89 @@ public static class PulseTransitions
     private const double Tolerance = 15;
     private const double MaxGap = 12000;
 
+    /// <summary>A short change can leave two long sections at the same tempo but on different beats.
+    /// Try the underlying pulse only when the detector returned one fast subdivision for the whole song.</summary>
+    public static TimingSection[]? RecoverBreak(TimingSection single, double[] peaks, double[] envelope)
+    {
+        double bpm = Math.Round(single.Bpm / 2);
+        if (single.Bpm < 200 || Math.Abs(single.Bpm - 2 * bpm) > 0.05 || peaks.Length < 128)
+            return null;
+        double period = 60000 / bpm;
+        const int anchor = 64;
+        if (peaks[^1] - peaks[0] < 2 * anchor * period)
+            return null;
+
+        // Fold the two ends separately. A strong off-beat alone cannot choose between even and odd beats.
+        double? Phase(double start)
+        {
+            var times = peaks.Where(t => t >= start && t <= start + anchor * period).ToArray();
+            if (times.Length < anchor * 0.9 || times.Length > 2 * anchor)
+                return null;
+            double Centre(double t) => Math.IEEERemainder(t, period);
+            var centre = times.MaxBy(t => times.Count(q => Math.Abs(Centre(q - t)) <= Tolerance));
+            var errors = times.Select(t => Centre(t - centre)).Where(x => Math.Abs(x) <= Tolerance).Order().ToArray();
+            if (errors.Length < anchor * 0.9 || errors.Length < times.Length * 0.55)
+                return null;
+            return Centre(centre + errors[errors.Length / 2]);
+        }
+        if (Phase(peaks[0]) is not { } left || Phase(peaks[^1] - anchor * period) is not { } right ||
+            Math.Abs(Math.IEEERemainder(right - left, period / 2)) < 2 * Tolerance)
+            return null;
+
+        bool Heard(double t) => BeatModelRamp.Distance(peaks, t) <= Tolerance;
+        double first = left + Math.Ceiling((Math.Max(0, peaks[0] - Tolerance) - left) / period) * period;
+        double last = right + Math.Floor((peaks[^1] + Tolerance - right) / period) * period;
+        double Edge(double origin, double step)
+        {
+            double edge = origin;
+            int hits = 0;
+            for (double t = origin; t >= first - 1 && t <= last + 1; t += step)
+            {
+                if (!Heard(t))
+                    continue;
+                edge = t;
+                hits++;
+                if (Enumerable.Range(1, 4).Count(i => Heard(t + i * step)) <= 1)
+                    break;
+            }
+            return hits >= anchor && hits >= 0.9 * Math.Abs((edge - origin) / step) ? edge : double.NaN;
+        }
+        double a = Edge(first, period), b = Edge(last, -period);
+        if (!(b > a && b - a <= MaxGap))
+            return null;
+
+        // Require an integral beat count, a clean landing and independent onset evidence inside the gap.
+        var smooth = SectionCheck.Smooth(envelope);
+        var (mean, sd) = SectionCheck.Stats(smooth, a, b);
+        if (sd <= 0)
+            return null;
+        double best = 0;
+        TimingSection[]? result = null;
+        // The first weak four-beat window may still contain one beat on the old grid.
+        foreach (double from in Enumerable.Range(0, 5).Select(k => a + k * period).Where(Heard))
+            foreach (double to in Enumerable.Range(0, 5).Select(k => b - k * period).Where(Heard))
+            {
+                double gap = to - from;
+                for (int n = 8; n <= 1.5 * gap / period; n++)
+                {
+                    double tempo = Math.Round(60000 * n / gap);
+                    double step = 60000 / tempo;
+                    if (tempo < 0.67 * bpm || Math.Abs(tempo / bpm - 1) < 0.05 || Math.Abs(n * step - gap) > 5)
+                        continue;
+                    int hits = Enumerable.Range(1, n - 1).Count(i => Heard(from + step * i));
+                    if (hits < (n - 1) * 0.5)
+                        continue;
+                    double fit = (SectionCheck.Mean(smooth, step, from, from + step / 2, to - step / 2) - mean) / sd;
+                    if (fit > 0.5 && hits * fit > best)
+                    {
+                        best = hits * fit;
+                        result = [new(first, bpm), new(from, tempo), new(from + n * step, bpm)];
+                    }
+                }
+            }
+        return result;
+    }
+
     public static IReadOnlyList<TimingSection> Refine(IReadOnlyList<TimingSection> lines, double[] envelope,
         double[] peaks, double endMs)
     {

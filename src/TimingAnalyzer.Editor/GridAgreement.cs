@@ -17,6 +17,10 @@ public sealed record GridScore(int ReferenceBeats, int PredictedBeats, double Me
 
 public static class GridAgreement
 {
+    public static double KickMatch(IReadOnlyList<double> kicks, IReadOnlyList<TimingPoint> grid) =>
+        kicks.Count == 0 || grid.Count == 0 ? 0 :
+        kicks.Count(t => Nearest(grid, t, 2) <= 10) / (double)kicks.Count;
+
     /// <summary>Absolute agreement with clear drum attacks at Apply precision, without model alignment.
     /// A global correction needs the same tight offset on both sides of the song.</summary>
     public static (double? Match, int CorrectionMs) AttackFit(IReadOnlyList<double> attacks,

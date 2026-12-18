@@ -98,8 +98,53 @@ commit it with that task. A new run resumes from the first task that is not `don
 | E84–E89 Fast pulses and repeated tempo changes | done | base c899aa7 | Normal checks alternating beats and follows short changes through subdivisions. Compare all checks missed runs. Added local project regression checks. [Checks](#e84e89-checks) |
 | E90–E93 Normal and alternative grids | done | base 2edba02 | Normal fits long regular steps and checks early returns to tempo. Auto-time previews Normal with distinct backups. Timing tools keeps the most used controls visible. [Checks](#e90e93-checks) |
 | E94–E97 Fractional ramps and attack timing | done | base ece8956 | Normal fits gradual changes locally. Hits checks the actual offset. Live remains available for played drums. [Checks](#e94e97-checks) |
+| E98–E102 Repeated kicks, short changes and BPM lock | done | base 3f6c496 | Normal follows drifting kicks and recovers short changes between steady sections. Steady keeps the original tempo. [Checks](#e98e102-checks) |
 
 Status values: `todo`, `in-progress`, `done`, `blocked`.
+
+## E98–E102 checks
+
+E98–E100 address drum timing when a mix masks sharp attacks. With waveform alignment
+on, a single line below 85% model agreement and fewer than 24 clear attacks triggers a
+search for repeated bass waveforms. Require evidence across both halves and a change
+of at least 20 ms in median error. Interpolate across beats, use smoothed tracking in
+gaps and compact the result. Keep it only if kick agreement gains at least 15 percentage
+points and model agreement gains at least five. Steady keeps the original grid.
+Disable with `CoreTiming.TrackRepeatedDrums`.
+
+On My Dearest (TV Size), Normal went from one line to 55. It matched 97 of 99 detected
+kicks within 10 ms of beats or half beats. Kick hits reuses the fitting evidence.
+The earlier waveform check on the same audio used 104 points, many overlapping.
+Within 10 ms the count rose from 38 to 95 and median absolute error fell from 15.2
+to 2.8 ms. At 1:09–1:20 the count rose from 0 to 24 of 29. Only five points cover
+0:45–1:09. These checks cannot establish the timing of every note or bar.
+
+The mania map grid was about 32 ms early relative to those kick estimates. Against
+that map, raw F10 **fell** from 0.1620 to 0.0323. Allowing a global shift, F10 rose
+from 0.5857 to 0.6409. Chose the closer drum timing for Normal and retained the
+single-tempo preview. Verify by ear on other mixes before broadening this rule.
+
+E101 checks whether a fast estimate near twice a whole BPM masks a change lasting
+at most 12 seconds. Both sides must have sustained beats at different phases.
+The bridge needs a whole beat count, support from peaks and onsets, and a return
+within 5 ms. Disable with `CoreTiming.RecoverTempoBreaks`. On ReCreate of the Red
+the unlocked E97 proposal was one line at 285.993 BPM. Normal now matches the FLAC
+project at 438 ms (143 BPM), 49 109 ms (180) and 55 109 ms (143). Raw F10 rose from
+0.5094 to 1.0000. No title, path or project timing is used for detection.
+
+E102 labels a stored or typed value **Locked BPM**. The project reopened locked at
+286, which requests a single offset even in Normal. Verified the Auto-time button
+in an Avalonia window using the installed Linux assemblies, including clearing the
+field, repeating analysis and switching previews. Checked Apply and Undo in memory.
+
+Compared E97 and E102 on the same 221 local inputs. Only those two Normal results
+changed in line count or measured scores. Billie Jean still offers Live with 553
+lines and 94.6% Hits. All ten local project checks passed with control runs. Core
+passed 73/73 and Editor 285/286. The existing Windows file-lock test still fails on
+Linux. Disabling the new logic in a scratch copy failed the corresponding regression
+tests. Built Linux and Windows x64 Release assemblies and checked both local archives
+after extracting them over separate directories. Reused the E97 self-contained runtime
+files. No Windows launch or listening test.
 
 ## E94–E97 checks
 
@@ -433,6 +478,10 @@ Synthetic checks covered smooth drift, steady beats, fixed delay, phase jumps, o
 Linux App and eval built. Core passed 46/46. Editor passed 276/277 with the known file-lock failure.
 
 ## Last stop
+
+- 2026-12-18 · Codex on Linux, base 3f6c496. E98–E102 installed locally. Check My Dearest
+  between 0:45 and 1:09 by ear, test a fresh dense mix and try the BPM lock on Windows.
+  Keep general octave correction and automatic drift outside the verified cases open.
 
 - 2026-12-18 · Codex on Linux, base ece8956. E94–E97 installed locally. Listen to Billie Jean
   in Live and compare Normal with Before shift on Dynamite. Review short slowdowns and

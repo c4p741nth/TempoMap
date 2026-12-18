@@ -13,7 +13,8 @@ the result. Edit either value and press **Apply**. Multiple-tempo proposals appl
 Applying a proposal asks before replacing red lines; green points are retained.
 
 Typing a BPM locks it, including when you type over a previous result and run Auto-time again.
-Only offset is fitted. Clear the BPM box to detect BPM automatically again.
+Projects remember this value. When the label reads **Locked BPM**, Auto-time fits only the
+offset. Clear the box and run **Auto-time** again to detect tempo changes.
 
 **Normal + alternatives** is the default. Start with **Normal** and listen across a tempo
 change. If the clicks miss the beat, use the list beside **Apply** to try a different grid.
@@ -49,11 +50,18 @@ follow repeated slowdowns, short double-time passages and subdivisions below 60 
 when the audio supports a path back to a steady grid.
 It can recover long, evenly spaced steps and fit a fractional BPM change on each beat
 between steady sections. Adjacent short steps can share a line if the inner beat stays close.
+If a fast single tempo hides a short change, Normal checks whether the beats before and
+after it support a slower pulse with a different tempo in between.
 
 **Hits** measures the share of clear drum attacks within 10 ms of the preview, with no
 offset removed. At least 24 attacks are required. This covers the detected attacks only.
 When model match is high but Hits is low, check the offset. If live drums drift away from
 a single tempo, try **Live** and listen near the beginning, middle and end.
+
+In a dense mix, Normal can follow a repeating kick sound when the steady grid drifts.
+Choose **Steady** to hear the original single tempo. **Kick hits** counts the detected
+kicks within 10 ms of a beat or half beat. Normal used those same kicks to fit the grid.
+Check passages without kicks by ear, even when the score is high.
 
 With waveform alignment enabled, Normal checks for a consistent offset in both halves.
 If the model also strongly supports the rhythm, Normal adjusts the grid and offers

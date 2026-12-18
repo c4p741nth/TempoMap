@@ -12,9 +12,10 @@ public sealed record MultiTimingDetection(IReadOnlyList<TimingPoint> Sections, s
 
 /// <summary>One Auto-time mode's answer and how well its beats agree with the beat model's (0-1; null without the model).</summary>
 public sealed record ModeCandidate(string Mode, MultiTimingDetection Detection, double? Agreement,
-    double? TransitionAgreement = null, double? AttackAgreement = null)
+    double? TransitionAgreement = null, double? AttackAgreement = null, bool KickHits = false)
 {
     public const string Flexible = "Flexible";
+    public const string Steady = "Steady";
 
     /// <summary>Short labels for preview sets. Keep the source mode for manual analysis and bar placement.</summary>
     public string Name => Mode switch
@@ -31,11 +32,12 @@ public sealed record ModeCandidate(string Mode, MultiTimingDetection Detection, 
         var sets = new List<ModeCandidate>();
         var grids = new List<List<double>>();
         foreach (var row in candidates.Where(c => c.Detection.Error is null && c.Detection.Sections.Count > 0)
-            .OrderByDescending(c => c.Mode == EditorViewModel.NormalMode).ThenByDescending(c => c.Agreement))
+            .OrderByDescending(c => c.Mode == EditorViewModel.NormalMode)
+            .ThenByDescending(c => c.Mode == Steady).ThenByDescending(c => c.Agreement))
         {
             if (sets.Any(s => s.Name == row.Name))
                 continue;
-            if (sets.Count > 0 && row.Agreement < 0.5 && row.Agreement < sets[0].Agreement &&
+            if (sets.Count > 0 && row.Mode != Steady && row.Agreement < 0.5 && row.Agreement < sets[0].Agreement &&
                 row.TransitionAgreement is null or < 0.5)
                 continue;
             var points = MultiTimingProposal.FromDetection(row.Detection).Sections;
@@ -81,7 +83,7 @@ public sealed record ModeCandidate(string Mode, MultiTimingDetection Detection, 
         (Detection.Sections.Count == 1 ? " line · " : " lines · ") +
         (Agreement.HasValue ? "model match " : "") + Percent(Agreement) +
         (TransitionAgreement.HasValue ? " · changes " + Percent(TransitionAgreement) : "") +
-        (AttackAgreement.HasValue ? " · hits " + Percent(AttackAgreement) : "");
+        (AttackAgreement.HasValue ? (KickHits ? " · kick hits " : " · hits ") + Percent(AttackAgreement) : "");
 }
 
 /// <summary>The drums wobble enough from beat to beat to suggest drift mode's red line on every beat (Core DrumWobble).</summary>

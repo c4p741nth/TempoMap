@@ -47,13 +47,14 @@ Nothing open. T1-T6 done, parity 45/45 (rechecked 2026-10-18).
 
 ## Auto-time on songs like ReCreate of the Red (2026-10-23, E43-E44 in `PHASE1-STATUS.md`)
 
-- [ ] **Octave of a high one-tempo answer the model cannot settle.** recreate.ogg: the detector says 286.0, the user's 143.
+- [ ] **Octave of a high one-tempo answer without a confirmed tempo change.** The original ReCreate detector gave 286 instead of 143.
   The beat head's alternate-beat strength is 0.50 there; the only clear cases (0.00-0.09: Rebellious exorcist, Dusk,
   Ragnarok) are halved by themselves, but Setsuna Trip (290, the map keeps 290) measures 0.37 and VIVIDVELOCITY (256, map
   at 128) 0.53, so no threshold above 0.2 passes "equal or better on every set". The status line hints (below 0.6 from 240
-  BPM) and ÷2 then Fit offset, or typing 143 in the BPM box, gives the user's lines.
-- [ ] **A short tempo section** (the 18 beats of 180 BPM at 49 108-55 108 ms, quiet, between two 143 BPM parts) is not
-  found by Normal; Shift+drag over it and Auto-time range gives 180 @ 49 092 (49 108 with the edge lag).
+  BPM) and ÷2 then Fit offset remain useful when there is no evidence for a second tempo.
+- [x] **A short tempo section** between steady sections. With the BPM lock cleared, Normal matches
+  all three lines of the ReCreate FLAC project, including 18 beats at 180 BPM from 49 109 to 55 109 ms.
+  The two sides support 143 BPM. See [E98–E102](PHASE1-STATUS.md#e98e102-checks).
 - [ ] Phase check by ear of the beat-head phase on the 38 evaluation songs it made worse (M1LLI0N PP 0.951 → 0.579,
   IRIS 0.752 → 0.592): the sets improved (every set equal or better), single songs did not all.
 
@@ -66,6 +67,8 @@ Nothing open. T1-T6 done, parity 45/45 (rechecked 2026-10-18).
 - [x] Fit long regular steps and correct the false intermediate tempo near 102 s in KillerBeast (E90–E91).
 - [x] Preview Normal first with distinct backups. Keep common timing controls visible and manual modes under Advanced (E92–E93, supersedes the E74 default).
 - [x] Fit fractional tempo ramps, verify repeated attack times past 49 s, and display absolute Hits separately from model match. Check Billie Jean in Live (E94–E97).
+- [x] Track repeated kicks in dense mixes, keep Steady as a backup and explain the saved BPM lock (E98–E102).
+- [ ] Listen across the sparse section of My Dearest (0:45–1:09). Check kick timing on new recordings and keep raw map agreement separate.
 - [ ] Review sparse slowdowns such as the return to 200 BPM in Dynamite. Keep the standard, taiko and mania offsets separate when testing. Listen to Normal and Before shift.
 - [ ] Refine the slowdown at 67.614–76.475 s and the beats near 215.2 s in KillerBeast. Compare the two Machinegun references separately. Listen for missing short steps and check bar starts.
 - [ ] Check where a backup beats Normal, including Flexible on Theory. Track absolute offset separately from aligned F10.
@@ -78,7 +81,7 @@ Nothing open. T1-T6 done, parity 45/45 (rechecked 2026-10-18).
 - [x] Aligned F10's shift is stable on half-tempo and skewed grids (E67; earlier numbers are not comparable).
 - [x] E65 restore pre-merge lines: in Normal (E68).
 - [x] Check drift against the beat head (E69, `timing-eval drift-check`). Keep drift manual.
-- [ ] Investigate the eight model lines on Rebellious exorcist (B tune) and the offset on My Dearest before enabling automatic drift.
+- [ ] Investigate the eight model lines on Rebellious exorcist (B tune) before considering a wider automatic drift rule.
 - [x] Open FLAC directly on Linux x64 with BASSFLAC (E70). See [native file setup](AUDIO-IMPORT.md#flac-on-linux-x64).
 - [ ] Automatic choice from the list fails the ship rule only on B tune (0.977 → 0.949 on the E67 metric); a guard for single-tempo songs would be needed first.
 

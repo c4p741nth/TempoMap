@@ -60,6 +60,10 @@ public sealed class CoreTiming : IDisposable
     public bool FitGradualRamps { get; set; } = true;
     /// <summary>Check the edge lag against repeated, sharply timed drum attacks.</summary>
     public bool VerifyAttackOffset { get; set; } = true;
+    /// <summary>Look for an intervening tempo between two phases of the same underlying pulse.</summary>
+    public bool RecoverTempoBreaks { get; set; } = true;
+    /// <summary>Check single-tempo results against repeated bass drums in dense mixes.</summary>
+    public bool TrackRepeatedDrums { get; set; } = true;
     /// <summary>Also look for a second ramp when the last tempo does not hold to the end.</summary>
     public bool RefineRampEnding { get; set; } = true;
     /// <summary>Verify suspicious pulse subdivisions in slow plateaus and fast endings.</summary>
@@ -142,20 +146,46 @@ public sealed class CoreTiming : IDisposable
 
     // The drift experiment needs the same tracked beats and model peaks as Normal.
     internal MultiTimingDetection DetectWithBeats(AudioContent audio, out IReadOnlyList<TrackedBeat> tracked, out double[]? peaks) =>
-        Normal(audio, out tracked, out peaks, out _, out _);
+        Normal(audio, out tracked, out peaks, out _, out _, out _);
 
     private MultiTimingDetection Normal(AudioContent audio, out IReadOnlyList<TrackedBeat> tracked,
-        out double[]? peaks, out double[] attacks, out (string Mode, MultiTimingDetection Detection)? alternative)
+        out double[]? peaks, out double[] attacks, out bool kickHits, out (string Mode, MultiTimingDetection Detection)? alternative)
     {
         alternative = null;
+        kickHits = false;
         var result = DetectSections(audio, out tracked, out peaks);
         var wobble = DrumWobble.Measure(audio.Mono, audio.Rate, tracked, out attacks);
         if (wobble is { SuggestsLiveDrums: true })
             result = result with { LiveDrums = new LiveDrumHint(wobble.MedianMs, wobble.Triples) };
-        if (!VerifyAttackOffset || !AlignToEdge || result.Sections.Count == 0)
+        if (!AlignToEdge || result.Sections.Count == 0)
             return result;
 
         var grid = MultiTimingProposal.FromDetection(result).Sections;
+        if (TrackRepeatedDrums && attacks.Length < 24 && grid.Count == 1 &&
+            ModelAgreement(audio, grid) is double original && original < 0.85)
+        {
+            var kicks = RepeatedDrums.Find(audio.Mono, audio.Rate);
+            var line = new TimingSection(grid[0].Time, grid[0].Bpm);
+            if (RepeatedDrums.Follow(line, kicks, audio.DurationMs, tracked, LagMs(audio)) is { } followed)
+            {
+                var detection = result with
+                {
+                    Sections = followed.Select(s => Shifted(s, 0)).ToArray(),
+                    Note = " Following repeated kick drums. Kick hits include half beats." + result.Note
+                };
+                var fitted = MultiTimingProposal.FromDetection(detection).Sections;
+                if (GridAgreement.KickMatch(kicks, fitted) >= GridAgreement.KickMatch(kicks, grid) + 0.15 &&
+                    ModelAgreement(audio, fitted) >= original + 0.05)
+                {
+                    kickHits = true;
+                    attacks = kicks;
+                    alternative = (ModeCandidate.Steady, result);
+                    return detection;
+                }
+            }
+        }
+        if (!VerifyAttackOffset)
+            return result;
         int shift = GridAgreement.AttackFit(attacks, grid, audio.DurationMs).CorrectionMs;
         if (shift == 0)
             return result;
@@ -190,6 +220,10 @@ public sealed class CoreTiming : IDisposable
             var (beat, down) = activations;
             downbeat = down;
             peaks = BeatModelTiming.Beats(beat);
+            if (RecoverTempoBreaks && sections.Count == 1 &&
+                PulseTransitions.RecoverBreak(sections[0], peaks, envelope) is { } recovered)
+                return new(recovered.Select(s => Shifted(s, lagMs)).ToArray(), Status: DetectionStatus(),
+                    Note: " Found a short tempo change between steady sections." + EdgeNote(lagMs));
             if (FitLongSteps && BeatModelRamp.LongSteps(unmerged, peaks, audio.DurationMs) is { } steps)
                 return new(steps.Select(s => Shifted(s, lagMs)).ToList(), null, DetectionStatus(),
                     Note: " Found regular tempo steps." + EdgeNote(lagMs));
@@ -276,7 +310,7 @@ public sealed class CoreTiming : IDisposable
     /// <see cref="BeatModelSelfBias"/>), best first.</summary>
     public IReadOnlyList<ModeCandidate> CompareModes(AudioContent audio, IReadOnlyList<int> driftBeats)
     {
-        var normal = Normal(audio, out var tracked, out var peaks, out var attacks, out var alternative);
+        var normal = Normal(audio, out var tracked, out var peaks, out var attacks, out var kickHits, out var alternative);
         var modes = new List<(string Mode, MultiTimingDetection Detection)> { (EditorViewModel.NormalMode, normal) };
         if (alternative is { } timing)
             modes.Add(timing);
@@ -302,7 +336,8 @@ public sealed class CoreTiming : IDisposable
             if (detection.Sections.Count == 0 || detection.Error is not null)
                 continue;
             var points = MultiTimingProposal.FromDetection(detection).Sections;
-            var hits = GridAgreement.AttackFit(attacks, points, audio.DurationMs).Match;
+            var hits = kickHits ? GridAgreement.KickMatch(attacks, points) :
+                GridAgreement.AttackFit(attacks, points, audio.DurationMs).Match;
             if (reference.Length == 0)
             {
                 candidates.Add(new(mode, detection, null, AttackAgreement: hits));
@@ -322,7 +357,7 @@ public sealed class CoreTiming : IDisposable
             double? changes = local is { } value ? Math.Max(0, value - bias) : null;
             if (PenalizeMissedRuns)
                 agreement -= GridAgreement.MissedRunPenalty(peaks, aligned, agreement, changes);
-            candidates.Add(new(mode, detection, agreement, changes, hits));
+            candidates.Add(new(mode, detection, agreement, changes, hits, kickHits));
         }
         return candidates.OrderByDescending(c => c.Agreement ?? -1).ToList();
     }

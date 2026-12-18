@@ -39,6 +39,55 @@ public class MultiBpmTests
     }
 
     [Fact]
+    public void ShortBreakNeedsTwoSteadyPhasesAndIndependentOnsetsInBetween()
+    {
+        const double from = 32300, to = 36800, end = 70000;
+        var intro = Beats(300, 150, from);
+        var middle = Beats(from, 200, to + 1);
+        var tail = Beats(to + 400, 150, end);
+        var outside = intro.Concat(tail);
+        var all = outside.Concat(middle).OrderBy(b => b.Item1).ToArray();
+        var peaks = all.Select(x => x.Item1).ToArray();
+        var envelope = Envelope(all, end);
+        var detected = new TimingSection(100, 300);
+        var fit = PulseTransitions.RecoverBreak(detected, peaks, envelope);
+        Assert.NotNull(fit);
+        Assert.Equal(3, fit.Length);
+        Assert.Equal(new TimingSection(300, 150), fit[0]);
+        Assert.Equal(new TimingSection(from, 200), fit[1]);
+        Assert.InRange(Math.Abs(fit[2].TimeMs - to), 0, 5);
+        Assert.Equal(150, fit[2].Bpm);
+        Assert.Null(PulseTransitions.RecoverBreak(detected, peaks, new double[(int)end]));
+        Assert.Null(PulseTransitions.RecoverBreak(detected, outside.Select(p => p.Item1).ToArray(), envelope));
+        Assert.Null(PulseTransitions.RecoverBreak(detected, Beats(300, 150, end).Select(p => p.Item1).ToArray(), envelope));
+    }
+
+    [Fact]
+    public void RepeatedKicksFollowSustainedDriftWithoutSplittingASteadyGrid()
+    {
+        const int rate = 8000;
+        const int end = 48000;
+        var line = new TimingSection(500, 120);
+        var mono = new double[rate * end / 1000];
+        var times = Enumerable.Range(0, 90).Select(i => 500 + i * 500 + Math.Clamp(i - 30, 0, 15) * 2).ToArray();
+        foreach (int t in times)
+        {
+            for (int i = 0; i < 640; i++)
+                mono[t * 8 + i] = Math.Sin(2 * Math.PI * 80 * i / rate) * Math.Exp(-i / 180.0);
+        }
+        var kicks = RepeatedDrums.Find(mono, rate);
+        Assert.Equal(times.Length, kicks.Length);
+        var fitted = RepeatedDrums.Follow(line, kicks, end, [], 0);
+        Assert.NotNull(fitted);
+        Assert.InRange(fitted.Count, 2, 5);
+        Assert.All(times, t => Assert.InRange(Error(fitted, t), 0, 10));
+        var steady = Enumerable.Range(0, 90).Select(i => 530.0 + i * 500).ToArray();
+        Assert.Null(RepeatedDrums.Follow(line, steady, end, [], 0));
+        Assert.Null(RepeatedDrums.Follow(line, kicks[..46], end, [], 0));
+        Assert.Empty(RepeatedDrums.Find(new double[rate * 2], rate));
+    }
+
+    [Fact]
     public void SteadyTempoGivesOneRedLineOnTheBeatsNotTheOffBeats()
     {
         var truth = Beats(1000, 150, 60000).ToList();

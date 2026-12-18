@@ -23,7 +23,7 @@ internal static class ProjectRegression
             var audio = AudioContent.Create(decoded.Mono, (int)decoded.Rate);
             using var core = new CoreTiming();
             if (!core.RefinePulseTransitions || !core.PenalizeMissedRuns || !core.FitLongSteps ||
-                !core.FitGradualRamps || !core.VerifyAttackOffset)
+                !core.FitGradualRamps || !core.VerifyAttackOffset || !core.TrackRepeatedDrums || !core.RecoverTempoBreaks)
                 throw new InvalidOperationException("Expected the pulse, offset and ranking checks to be enabled.");
             var modes = core.CompareModes(audio, EditorViewModel.DriftBeatChoices);
             var normal = modes.Single(m => m.Mode == EditorViewModel.NormalMode);
@@ -33,6 +33,8 @@ internal static class ProjectRegression
             double normalF10 = Score(normal), previewF10 = Score(preview);
 
             core.FitGradualRamps = false;
+            core.TrackRepeatedDrums = false;
+            core.RecoverTempoBreaks = false;
             core.VerifyAttackOffset = false;
             core.FitLongSteps = false;
             core.RefinePulseTransitions = false;
