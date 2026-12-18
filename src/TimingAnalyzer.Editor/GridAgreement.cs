@@ -17,6 +17,33 @@ public sealed record GridScore(int ReferenceBeats, int PredictedBeats, double Me
 
 public static class GridAgreement
 {
+    /// <summary>Discount a grid that misses a sustained, regular run even if most of the song fits.</summary>
+    public static double MissedRunPenalty(IReadOnlyList<double> peaks, IReadOnlyList<TimingPoint> aligned,
+        double agreement, double? changes)
+    {
+        if (peaks.Count < 8 || aligned.Count == 0 || changes is null or > 0.5 || changes >= agreement)
+            return 0;
+        int run = 0, longest = 0;
+        double period = 0;
+        for (int i = 0; i < peaks.Count; i++)
+        {
+            double gap = i == 0 ? peaks[1] - peaks[0] : peaks[i] - peaks[i - 1];
+            if (Nearest(aligned, peaks[i], 1) <= Math.Max(15, gap / 8))
+            {
+                run = 0;
+                continue;
+            }
+            if (run == 1)
+                period = gap;
+            else if (run > 1 && Math.Abs(gap - period) > 15)
+                run = 0;
+            run++;
+            longest = Math.Max(longest, run);
+        }
+        // Give Changes at most 5% weight, never more than the share of beats in the missed passage.
+        return longest < 8 ? 0 : Math.Min((agreement - changes.Value) * 0.05, (double)longest / peaks.Count);
+    }
+
     /// <summary>Scores from the first reference red line to <paramref name="endMs"/>. Grids extend backwards
     /// from their first red line, as osu! applies the first timing point to earlier times.</summary>
     public static GridScore Score(IReadOnlyList<TimingPoint> reference, IReadOnlyList<TimingPoint> predicted, double endMs)

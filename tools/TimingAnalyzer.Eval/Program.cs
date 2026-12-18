@@ -11,6 +11,8 @@ using TimingAnalyzer.Eval;
 var inv = CultureInfo.InvariantCulture;
 CultureInfo.DefaultThreadCurrentCulture = inv;
 CultureInfo.CurrentCulture = inv;
+if (args.Length == 2 && args[0] == "project-check")
+    return ProjectRegression.Run(args[1]);
 string repo = FindRepo();
 string cache = Path.Combine(repo, ".eval-cache");
 const double RampSectionMs = 6000; // A reference section shorter than this counts as a ramp step (docs/PHASE2-STATUS.md M4).

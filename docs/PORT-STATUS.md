@@ -28,6 +28,10 @@ Status values: `todo`, `in-progress`, `done`, `blocked`.
 
 ## Last stop
 
+- 2026-12-18 · Codex · E84–E89 on base c899aa7. Normal checks alternating beats and traces
+  short tempo changes. Compare all checks sustained misses. Core passed 65/65. CLI, reference
+  and parity fixtures unchanged. See [E84–E89 checks](PHASE1-STATUS.md#e84e89-checks).
+
 - 2026-12-17 · Codex · E80–E83 on base a99f662. Normal rechecks slow sections and Compare all
   discounts dense Beat model grids. Core passed 60/60. CLI, reference and parity fixtures unchanged.
   See [E80–E83 checks](PHASE1-STATUS.md#e80e83-checks).

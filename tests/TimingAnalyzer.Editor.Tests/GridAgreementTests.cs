@@ -7,6 +7,25 @@ public class GridAgreementTests
     private static readonly TimingPoint[] TwoSections = [new(100, 500), new(5100, 400)];
 
     [Fact]
+    public void OnlySustainedMissesOnASteadyPulseDiscountTheWholeSong()
+    {
+        TimingPoint[] grid = [new(0, 500)];
+        var peaks = Enumerable.Range(0, 200).Select(i => 500.0 * i).ToArray();
+        for (int i = 50; i < 57; i++)
+            peaks[i] += 100;
+        Assert.Equal(0, GridAgreement.MissedRunPenalty(peaks, grid, 0.9, 0.5));
+        peaks[57] += 100;
+        Assert.Equal(0.02, GridAgreement.MissedRunPenalty(peaks, grid, 0.9, 0.5), 9);
+        Assert.Equal(0.04, GridAgreement.MissedRunPenalty(peaks, grid, 1, 0), 9);
+        Assert.Equal(0, GridAgreement.MissedRunPenalty(peaks, grid, 0.9, null));
+        Assert.Equal(0, GridAgreement.MissedRunPenalty(peaks, grid, 0.9, 0.65));
+        Assert.Equal(0, GridAgreement.MissedRunPenalty(peaks, grid, 0.3, 0.4));
+        Assert.Equal(0, GridAgreement.MissedRunPenalty(peaks, [new(50, 500)], 0.9, 0.5));
+        peaks[54] += 75;
+        Assert.Equal(0, GridAgreement.MissedRunPenalty(peaks, grid, 0.9, 0.5));
+    }
+
+    [Fact]
     public void ExtraBeatModelLinesNeedEvidenceBeforeOvertakingASimplerGrid()
     {
         Assert.Equal(0, ModeCandidate.DensityPenalty(60, 0, 320));

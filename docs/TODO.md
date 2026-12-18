@@ -62,6 +62,8 @@ Nothing open. T1-T6 done, parity 45/45 (rechecked 2026-10-18).
 - [x] Compare all lists every mode and previews the highest model match before Apply (E74).
 - [x] Check Yooh - RPG's short steps, 110 BPM section and closing slowdown. Compare all shows agreement near tempo changes (E75–E79).
 - [x] Recheck weak slow sections and both joins in Normal. Discount dense Beat model grids in Compare all (E80–E83).
+- [x] Check fast sections for alternating beats, follow repeated slowdowns and short subdivisions, and check missed runs in Compare all. Repeat local project checks with `timing-eval project-check` (E84–E89).
+- [ ] Review the early slowdown and the return near 102 s in KillerBeast. Compare the two Machinegun references separately. Listen for missing short steps and check bar starts.
 - [ ] Test new multi-BPM maps independently. Inspect high model matches with low map agreement, missing tempo changes and absolute offset errors separately.
 - [ ] Check the first bar and same-tempo measure resets separately from beat accuracy. Listen across the short steps on other songs.
 - [x] Runs on Linux (`tools/run-linux.sh`).

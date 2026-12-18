@@ -62,6 +62,10 @@ public sealed class CoreTiming : IDisposable
     public bool RefineLocalSteps { get; set; } = true;
     /// <summary>Recheck poorly supported sections on their own audio before accepting a slower grid.</summary>
     public bool RetrySlowSections { get; set; } = true;
+    /// <summary>Check alternating beats and follow short changes between confirmed pulses.</summary>
+    public bool RefinePulseTransitions { get; set; } = true;
+    /// <summary>Discount sustained gaps in model support when ranking modes.</summary>
+    public bool PenalizeMissedRuns { get; set; } = true;
     /// <summary>Discount extra red lines that let Beat model follow the peaks it is scored against.</summary>
     public bool PenalizeDenseModel { get; set; } = true;
 
@@ -258,8 +262,11 @@ public sealed class CoreTiming : IDisposable
             double bias = mode == EditorViewModel.BeatModelMode ? BeatModelSelfBias : 0;
             double density = PenalizeDenseModel && mode == EditorViewModel.BeatModelMode
                 ? ModeCandidate.DensityPenalty(points.Count, alignedNormal.Length, score.PredictedBeats) : 0;
-            candidates.Add(new(mode, detection, Math.Max(0, score.AlignedF10 - bias - density),
-                local is { } value ? Math.Max(0, value - bias) : null));
+            double agreement = Math.Max(0, score.AlignedF10 - bias - density);
+            double? changes = local is { } value ? Math.Max(0, value - bias) : null;
+            if (PenalizeMissedRuns)
+                agreement -= GridAgreement.MissedRunPenalty(peaks, aligned, agreement, changes);
+            candidates.Add(new(mode, detection, agreement, changes));
         }
         return candidates.OrderByDescending(c => c.Agreement ?? -1).ToList();
     }
@@ -299,12 +306,14 @@ public sealed class CoreTiming : IDisposable
         var points = lines.Select(s => Shifted(s, 0)).ToArray();
         if (RestorePreMerge && points.Length >= 2 && unmerged.Count > 0 && Heads(audio) is { } h)
             points = PreMergeLines.Restore(BeatGrid.Sort(points), BeatGrid.Sort(unmerged.Select(s => Shifted(s, 0))), audio.DurationMs, h.Beat, BeatModelTiming.Beats(h.Beat));
-        if ((RefineLocalSteps || RetrySlowSections) && peaks is not null && points.Length >= 2)
+        if ((RefineLocalSteps || RetrySlowSections || RefinePulseTransitions) && peaks is not null && points.Length >= 2)
         {
             var input = points.Select(p => new TimingSection(p.Time, p.Bpm)).ToArray();
             var refined = RefineLocalSteps ? LocalSteps.Refine(input, envelope, peaks, audio.DurationMs, lagMs) : input;
             if (RetrySlowSections)
                 refined = SectionRetry.Refine(refined, envelope, peaks, audio.DurationMs);
+            if (RefinePulseTransitions)
+                refined = PulseTransitions.Refine(refined, envelope, peaks, audio.DurationMs);
             if (!ReferenceEquals(input, refined))
                 return refined.Select(s => Shifted(s, lagMs)).ToList();
         }

@@ -30,10 +30,18 @@ its whole-song score loses up to nine more points.
 is hidden when fewer than four model beats fall in those windows. It cannot flag a change that
 Normal missed entirely. Only the first nine-point adjustment applies to Changes.
 
+If a grid misses at least eight consecutive steady model beats by over an eighth of a beat
+and over 15 ms, Compare all also checks Changes. When Changes is at most 50% and lower
+than model match, the whole-song score loses up to five points. A brief offset or a
+missing Changes estimate does not trigger this adjustment.
+
 Use **Normal** for steady or multi-BPM songs. It analyzes the audio and uses a local beat
 model when available. Saving a project does not train the model. Normal rechecks weak
 interior sections of at least 12 seconds on their own. It can keep a slower tempo at half
 or three quarters of the original if both halves and both transitions support the change.
+On multi-tempo songs it also checks which beats carry the pulse in fast sections. It can
+follow repeated slowdowns, short double-time passages and subdivisions below 60 BPM
+when the audio supports a path back to a steady grid.
 Listen across the changes and near the end.
 If the clicks stay on the beat, you can apply Normal directly. Try **Drift** if the clicks
 gradually slip out of time, as can happen with live drums.

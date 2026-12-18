@@ -95,8 +95,65 @@ commit it with that task. A new run resumes from the first task that is not `don
 | E74 Preview the highest model match | done | base 41e569d | Compare all previews the leading score. [E74 checks](#e74-checks) explain the limits of this score on Yooh - RPG. |
 | E75–E79 Short tempo changes and local model match | done | base 39bd5ba | Normal fits short steps and a closing slowdown. Compare all shows agreement near changes. [Checks](#e75e79-checks) |
 | E80–E83 Slow sections and dense Beat model grids | done | base a99f662 | Normal checks the tempo on the section alone and verifies both joins. Compare all discounts extra Beat model lines. [Checks](#e80e83-checks) |
+| E84–E89 Fast pulses and repeated tempo changes | done | base c899aa7 | Normal checks alternating beats and follows short changes through subdivisions. Compare all checks missed runs. Added local project regression checks. [Checks](#e84e89-checks) |
 
 Status values: `todo`, `in-progress`, `done`, `blocked`.
+
+## E84–E89 checks
+
+E84–E87 run after SectionRetry on Normal's multi-section analyzer path.
+`CoreTiming.RefinePulseTransitions` defaults to on. For sections at 240 BPM or faster,
+compare both phases over at least 24 pairs. Halve only if one phase matches at least
+70% of the pairs and the other at most 20%. Between corrected sections, follow onset
+peaks across gaps of at most 12 seconds. Check short bursts of double time and allow
+half- and quarter-beat subdivisions down to 30 BPM on slowdowns. A displaced run
+inside a steady grid can reveal two slowdowns if both paths return to the same tempo.
+Merge steady steps only when their accents stay within 6 ms. No song names or project
+data enter detection.
+
+E88 enables `CoreTiming.PenalizeMissedRuns`. If the aligned grid misses at least eight
+regular model beats in a row by more than 15 ms and an eighth of a beat, check Changes.
+When Changes is lower and at most 50%, deduct the smaller of the missed run's share
+and 5% of the score difference. Penalizing a fixed 15 ms miss alone selected Beat model
+on Machinegun because the model's offset changed late in the song. The separate
+Changes check protects sections where most transition beats already agree.
+
+The installed Linux assemblies ran through `AutoTimeAsync` with playback stubbed.
+Both previews selected Normal and left the existing grid untouched. Plain F10 against
+the manual projects rose from 0.9085 to 0.9725 on KillerBeast and from 0.5465 to 0.9948
+on Machinegun. The model match labels were 90% and 80%. KillerBeast placed 34 lines
+against 44, with the early slowdown and the return near 102 s still different. Machinegun
+placed 56 against 54, reaching 32.051 BPM before returning to 128. Beat agreement does
+not require identical bar resets or red lines.
+
+E89 adds `timing-eval project-check <local.tsv>`. Use four tab-separated columns per
+project, in order of minimum Normal F10, minimum selected F10, expected Normal F10
+with both switches off (six decimals), and a local .tmap path. Use invariant decimals
+and omit the header or start it with `#`. From the repository root the local list is
+`artifacts/local-e89/projects.tsv`. All eight passed. A deliberately impossible floor
+failed. With both switches off, the eight cases reproduced E83's grids and scores.
+RPG, Theory, fixer, Substance, Any% and Colorless retained their Normal and preview
+grids. Theory still preferred Drift 1 beat.
+
+The Linux app comparison covered 218 entries across seven modes. On the 186 existing
+osu! entries, mean aligned F10 rose from 0.841455 to 0.845142 for Normal (10 better,
+none worse) and 0.868281 to 0.870793 for the preview (eight better, one worse).
+The preview regression was the separate ten-line osu! Machinegun map. Beat model
+scored 0.8311 there and Normal 0.7884 after alignment. Keep that reference separate
+from the 54-line manual project. Without alignment, mean F10 rose from 0.217630 to
+0.218910 for Normal (nine better, one worse) and 0.214522 to 0.215640 for the preview
+(seven better, two worse). Inspect offsets on Revenge and Cybernetic Mastermind.
+The latter was the only ranking change attributable to E88 alone.
+
+The 12 additional single-tempo cases and 12 additional multi-tempo cases kept their
+Normal and preview grids. The additional multi-tempo set required matching red lines
+on two difficulties and excluded duplicate audio hashes. Its E83 baseline used both
+switches off. It is a regression check, with no evidence of gains on that set.
+
+Core passed 65/65. Editor passed 280/281 with the existing Linux file-lock failure.
+Disabling the new logic broke all six new cases. Linux and Windows x64 Release builds
+reuse the E83 self-contained runtimes. Verified extracted contents and checksums.
+Windows execution, GUI layout and listening remain open.
 
 ## E80–E83 checks
 
@@ -278,6 +335,10 @@ Synthetic checks covered smooth drift, steady beats, fixed delay, phase jumps, o
 Linux App and eval built. Core passed 46/46. Editor passed 276/277 with the known file-lock failure.
 
 ## Last stop
+
+- 2026-12-18 · Codex on Linux, base c899aa7. E84–E89 installed locally. Reopen the app to load
+  the new assemblies. Check the first slowdown in KillerBeast and the two Machinegun references,
+  then compare offset and bar placement separately. Run the local project list before tuning again.
 
 - 2026-12-17 · Codex on Linux, base a99f662. E80–E83 installed locally. Review high model matches
   with weak reference grids, absolute offset and first-bar placement. Use fresh multi-BPM maps
