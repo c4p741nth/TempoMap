@@ -57,7 +57,7 @@ Nothing open. T1-T6 done, parity 45/45 (rechecked 2026-10-18).
 - [ ] Phase check by ear of the beat-head phase on the 38 evaluation songs it made worse (M1LLI0N PP 0.951 → 0.579,
   IRIS 0.752 → 0.592): the sets improved (every set equal or better), single songs did not all.
 
-## Auto-time previews and line placement (2026-12-18, E62–E93 in `PHASE1-STATUS.md`)
+## Auto-time previews and line placement (2026-12-18, E62–E97 in `PHASE1-STATUS.md`)
 
 - [x] Compare all lists every mode and previews the highest model match before Apply (E74).
 - [x] Check Yooh - RPG's short steps, 110 BPM section and closing slowdown. Compare all shows agreement near tempo changes (E75–E79).
@@ -65,6 +65,8 @@ Nothing open. T1-T6 done, parity 45/45 (rechecked 2026-10-18).
 - [x] Check fast sections for alternating beats, follow repeated slowdowns and short subdivisions, and check missed runs in Compare all. Repeat local project checks with `timing-eval project-check` (E84–E89).
 - [x] Fit long regular steps and correct the false intermediate tempo near 102 s in KillerBeast (E90–E91).
 - [x] Preview Normal first with distinct backups. Keep common timing controls visible and manual modes under Advanced (E92–E93, supersedes the E74 default).
+- [x] Fit fractional tempo ramps, verify repeated attack times past 49 s, and display absolute Hits separately from model match. Check Billie Jean in Live (E94–E97).
+- [ ] Review sparse slowdowns such as the return to 200 BPM in Dynamite. Keep the standard, taiko and mania offsets separate when testing. Listen to Normal and Before shift.
 - [ ] Refine the slowdown at 67.614–76.475 s and the beats near 215.2 s in KillerBeast. Compare the two Machinegun references separately. Listen for missing short steps and check bar starts.
 - [ ] Check where a backup beats Normal, including Flexible on Theory. Track absolute offset separately from aligned F10.
 - [ ] Test new multi-BPM maps independently. Inspect high model matches with low map agreement, missing tempo changes and absolute offset errors separately.
@@ -104,8 +106,8 @@ report". No open task; possible future work, each needing a new idea rather than
 - [ ] A model trained on osu! maps themselves (the Beat This! probe showed a general tracker is not enough): a
   separate project.
 
-Billie Jean has no reference map (the user is mapping it in osu! from the editor's output); drift mode is checked
-against its own drum hits.
+A local Billie Jean mania timing is now available. It may share the detector's output.
+Use the recorded drum attacks as a separate check. See [E94–E97](PHASE1-STATUS.md#e94e97-checks).
 
 ## Ideas measured and not kept (do not redo without a new reason)
 

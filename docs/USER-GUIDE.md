@@ -47,7 +47,18 @@ or three quarters of the original if both halves and both transitions support th
 On multi-tempo songs it also checks which beats carry the pulse in fast sections. It can
 follow repeated slowdowns, short double-time passages and subdivisions below 60 BPM
 when the audio supports a path back to a steady grid.
-It also checks for long, evenly spaced tempo steps before merging them into larger sections.
+It can recover long, evenly spaced steps and fit a fractional BPM change on each beat
+between steady sections. Adjacent short steps can share a line if the inner beat stays close.
+
+**Hits** measures the share of clear drum attacks within 10 ms of the preview, with no
+offset removed. At least 24 attacks are required. This covers the detected attacks only.
+When model match is high but Hits is low, check the offset. If live drums drift away from
+a single tempo, try **Live** and listen near the beginning, middle and end.
+
+With waveform alignment enabled, Normal checks for a consistent offset in both halves.
+If the model also strongly supports the rhythm, Normal adjusts the grid and offers
+**Before shift** to compare. Otherwise **On hits** can offer the adjustment as a backup.
+Switching sets never changes your saved project.
 
 In **Timing tools**, use **Snap to onsets** to move selected lines to nearby attacks or
 **Fit offset** to align a section with its beats. If the clicks are twice as fast or slow,

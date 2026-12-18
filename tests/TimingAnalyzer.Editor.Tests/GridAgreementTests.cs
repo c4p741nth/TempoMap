@@ -50,6 +50,30 @@ public class GridAgreementTests
         Assert.Contains("model match 98 % · changes 72 %", row.ToString());
     }
 
+    [Theory]
+    [InlineData(15)]
+    [InlineData(-12)]
+    public void OnlyCorrectAConsistentOffsetOnClearAttacks(int offset)
+    {
+        TimingPoint[] grid = [new(100, 500)];
+        var attacks = Enumerable.Range(0, 80).Select(i => 100.0 + 500 * i + offset).ToArray();
+        var fit = GridAgreement.AttackFit(attacks, grid, 40000);
+        Assert.Equal(0, fit.Match);
+        Assert.Equal(offset, fit.CorrectionMs);
+        var shifted = GridAgreement.AttackFit(attacks, [new(100 + offset, 500)], 40000);
+        Assert.Equal(1, shifted.Match);
+        Assert.Equal(0, shifted.CorrectionMs);
+        Assert.Null(GridAgreement.AttackFit(attacks[..12], grid, 40000).Match);
+        Assert.Equal(0, GridAgreement.AttackFit(attacks[..40], grid, 40000).CorrectionMs);
+        for (int i = 40; i < 80; i++)
+            attacks[i] -= offset;
+        var drifting = GridAgreement.AttackFit(attacks, grid, 40000);
+        Assert.Equal(0.5, drifting.Match);
+        Assert.Equal(0, drifting.CorrectionMs);
+        var row = new ModeCandidate("Normal", new(grid), 0.99, AttackAgreement: drifting.Match);
+        Assert.Contains("model match 99 % · hits 50 %", row.ToString());
+    }
+
     [Fact]
     public void ATimingAgainstItselfIsPerfect()
     {

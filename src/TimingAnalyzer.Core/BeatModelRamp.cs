@@ -197,14 +197,127 @@ public static class BeatModelRamp
         return tail;
     }
 
-    internal static double Distance(double[] peaks, double t)
+    // Fit each short monotone run independently. A second transition elsewhere in the song
+    // must not prevent checking this one, or force both transitions to have the same slope.
+    public static IReadOnlyList<TimingSection> FitGradual(IReadOnlyList<TimingSection> lines,
+        double[] peaks, double endMs)
+    {
+        const int anchor = BeatPhase.MinSectionBeats;
+        if (lines.Count < 4 || peaks.Length < 3 * anchor)
+            return lines;
+
+        bool Steady(int i) => ((i + 1 < lines.Count ? lines[i + 1].TimeMs : endMs) - lines[i].TimeMs)
+            * lines[i].Bpm / 60000 >= anchor;
+        List<TimingSection>? result = null;
+        int next = 0;
+        for (int i = 0; i + 3 < lines.Count; i++)
+        {
+            if (!Steady(i))
+                continue;
+            int j = i + 1;
+            while (j < lines.Count && !Steady(j))
+                j++;
+            if (j == lines.Count || j < i + 3)
+                continue;
+            var a = lines[i];
+            var b = lines[j];
+            double change = b.Bpm - a.Bpm;
+            if (Math.Abs(change / a.Bpm) is < 0.02 or > 0.25 ||
+                b.TimeMs - lines[i + 1].TimeMs > Options.RampMaxMs ||
+                !Enumerable.Range(i, j - i).All(k => (lines[k + 1].Bpm - lines[k].Bpm) * change > 0))
+                continue;
+            var fit = GradualRun(lines, i, j, peaks, j + 1 < lines.Count ? lines[j + 1].TimeMs : endMs);
+            if (fit is null)
+                continue;
+            result ??= [];
+            result.AddRange(lines.Skip(next).Take(i - next + 1));
+            result.AddRange(fit.Skip(1));
+            next = j + 1;
+            i = j - 1;
+        }
+        if (result is null)
+            return lines;
+        result.AddRange(lines.Skip(next));
+        return result;
+    }
+
+    private static List<TimingSection>? GradualRun(IReadOnlyList<TimingSection> lines,
+        int i, int j, double[] peaks, double stop)
+    {
+        var a = lines[i];
+        var b = lines[j];
+        double left = 60000 / a.Bpm, right = 60000 / b.Bpm;
+        double first = a.TimeMs + Math.Round((lines[i + 1].TimeMs - a.TimeMs) / left) * left;
+        const int margin = 8, anchor = BeatPhase.MinSectionBeats;
+        // Model peaks and raw detector times can differ by a few ms across the entire song.
+        double? Phase(double t, double period)
+        {
+            var offsets = Enumerable.Range(margin, anchor - margin)
+                .Select(k => SignedDistance(peaks, t + k * period))
+                .Where(x => Math.Abs(x) <= AnchorToleranceMs).ToArray();
+            return offsets.Length >= MinAgreement * (anchor - margin) ? offsets.Average() : null;
+        }
+        if (Phase(first - left, -left) is not { } before || Phase(b.TimeMs, right) is not { } after ||
+            Math.Abs(before - after) > 6)
+            return null;
+        double phase = (before + after) / 2;
+
+        // Demand a net improvement of at least one missed beat over the existing grid.
+        double best = AnchorToleranceMs;
+        List<TimingSection>? winner = null;
+        for (int start = -margin; start <= margin; start++)
+        {
+            double from = first + start * left;
+            for (int count = anchor; count <= 96; count++)
+            {
+                var slope = new Slope(a.Bpm, (b.Bpm - a.Bpm) / count, null);
+                double at = from;
+                for (int k = 1; k < count; k++)
+                    at += slope.Period(k);
+                if (at > b.TimeMs + margin * right || at >= stop || at - from > Options.RampMaxMs)
+                    break;
+                double landing = b.TimeMs + Math.Round((at - b.TimeMs) / right) * right;
+                if (at < b.TimeMs - margin * right || Math.Abs(at - landing) > 6)
+                    continue;
+
+                double gain = 0;
+                int early = 0, late = 0;
+                at = from;
+                for (int k = 1; k <= count; k++)
+                {
+                    double delta = SignedDistance(peaks, at + phase);
+                    if (Math.Abs(delta) <= 10)
+                    {
+                        if (2 * k <= count)
+                            early++;
+                        else
+                            late++;
+                    }
+                    double old = BeatModelTiming.Nearest(lines, at + delta);
+                    gain += Math.Min(old, AnchorToleranceMs) - Math.Min(Math.Abs(delta), AnchorToleranceMs);
+                    at += slope.Period(k);
+                }
+                if (early < MinAgreement * (count / 2) || late < MinAgreement * (count - count / 2) ||
+                    gain <= best)
+                    continue;
+                best = gain;
+                winner = Compact(a, b with { TimeMs = landing }, from, slope, count - 1, 1);
+            }
+        }
+        return winner;
+    }
+
+    internal static double Distance(double[] peaks, double t) => Math.Abs(SignedDistance(peaks, t));
+
+    private static double SignedDistance(double[] peaks, double t)
     {
         int i = Array.BinarySearch(peaks, t);
         if (i >= 0)
             return 0;
         i = ~i;
-        return Math.Min(i > 0 ? t - peaks[i - 1] : double.PositiveInfinity,
-            i < peaks.Length ? peaks[i] - t : double.PositiveInfinity);
+        double left = i > 0 ? t - peaks[i - 1] : double.PositiveInfinity;
+        double right = i < peaks.Length ? peaks[i] - t : double.PositiveInfinity;
+        return left <= right ? -left : right;
     }
 
     // A predicted beat earns at most half a point. Extra peaks in a drum fill earn nothing.

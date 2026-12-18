@@ -22,8 +22,9 @@ internal static class ProjectRegression
             var decoded = AudioDecoder.Read(project.AudioPath ?? throw new InvalidDataException("Missing audio path."));
             var audio = AudioContent.Create(decoded.Mono, (int)decoded.Rate);
             using var core = new CoreTiming();
-            if (!core.RefinePulseTransitions || !core.PenalizeMissedRuns || !core.FitLongSteps)
-                throw new InvalidOperationException("Expected the pulse and ranking checks to be enabled.");
+            if (!core.RefinePulseTransitions || !core.PenalizeMissedRuns || !core.FitLongSteps ||
+                !core.FitGradualRamps || !core.VerifyAttackOffset)
+                throw new InvalidOperationException("Expected the pulse, offset and ranking checks to be enabled.");
             var modes = core.CompareModes(audio, EditorViewModel.DriftBeatChoices);
             var normal = modes.Single(m => m.Mode == EditorViewModel.NormalMode);
             var preview = ModeCandidate.ForPreview(modes, audio.DurationMs).First();
@@ -31,6 +32,8 @@ internal static class ProjectRegression
                 MultiTimingProposal.FromDetection(mode.Detection).Sections, audio.DurationMs).F10;
             double normalF10 = Score(normal), previewF10 = Score(preview);
 
+            core.FitGradualRamps = false;
+            core.VerifyAttackOffset = false;
             core.FitLongSteps = false;
             core.RefinePulseTransitions = false;
             core.PenalizeMissedRuns = false;

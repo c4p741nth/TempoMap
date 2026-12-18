@@ -244,6 +244,18 @@ public class MultiBpmTests
     }
 
     [Fact]
+    public void AttackAfterFiftySecondsStaysOnTheSongTimeline()
+    {
+        const int rate = 44100;
+        var mono = new double[rate * 52];
+        for (int i = 0; i < rate / 50; i++)
+            mono[51 * rate + i] = Math.Sin(2 * Math.PI * 2500 * i / rate);
+        var time = DrumWobble.Attack(mono, rate, 51000);
+        Assert.NotNull(time);
+        Assert.InRange(time.Value, 50997, 51003);
+    }
+
+    [Fact]
     public void DrumWobbleTellsPlayedHitsFromSequencedOnes()
     {
         // Clicks (a 2.5 kHz burst that starts at once and decays) 22 ms after each tracked beat, 120 BPM for 40 s.

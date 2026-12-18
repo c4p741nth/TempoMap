@@ -342,7 +342,7 @@
                 </StackPanel>
                 <ComboBox x:Name="ModeCandidatesBox" MinWidth="230" ItemsSource="{Binding ModeCandidates}" SelectedItem="{Binding SelectedModeCandidate, Mode=TwoWay}"
                           IsVisible="{Binding HasModeCandidates}" AutomationProperties.Name="Compared Auto-time modes"
-                          ToolTip.Tip="Normal is shown first. Select another grid to preview it before Apply. Model match estimates agreement with detected beats, not a reference map. Changes measures agreement near Normal's tempo changes." />
+                          ToolTip.Tip="Normal is shown first. Try another set before Apply. Model match and changes allow one overall shift. Hits shows how many clear drum attacks fall within 10 ms of this grid as shown. Scores use the audio alone." />
             </WrapPanel>
             </Border>
             <!-- Shift: fine-tune red lines by a fraction of their beat or by milliseconds, and their BPM by a step. -->

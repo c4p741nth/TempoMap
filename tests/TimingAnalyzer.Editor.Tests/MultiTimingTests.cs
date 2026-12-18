@@ -253,6 +253,20 @@ public class MultiTimingTests
     }
 
     [Fact]
+    public async Task LiveDrumsSuggestTheMorePreciseGridWithoutApplyingIt()
+    {
+        var vm = await Loaded(new TimingPoint(0, 500));
+        var normal = new ModeCandidate("Normal", new([new(0, 500)], LiveDrums: new(5, 75)), 0.44, AttackAgreement: 0.26);
+        var live = new ModeCandidate("Drift 1 beat", new([new(41, 500), new(541, 501)]), 0.95, AttackAgreement: 0.95);
+        await vm.CompareModesAsync(_ => Task.FromResult<IReadOnlyList<ModeCandidate>>([normal, live]));
+        Assert.Same(normal, vm.SelectedModeCandidate);
+        Assert.Contains("Try Live for played drums (95 % hits)", vm.Status);
+        vm.SelectedModeCandidate = live;
+        Assert.DoesNotContain("Try Live", vm.Status);
+        Assert.Equal(new TimingPoint(0, 500), Assert.Single(vm.Edits.RedLines));
+    }
+
+    [Fact]
     public void BackupsDependOnBeatPlacementSupportAndOffset()
     {
         ModeCandidate Row(string name, double offset, double score, double? changes = null) =>
@@ -269,6 +283,11 @@ public class MultiTimingTests
         Assert.Equal([normal, smooth, flexible], selected);
         Assert.Equal("Pulse", same.Name);
         Assert.Equal("Live", live.Name);
+        var original = Row("Before shift", -16, 0.9);
+        var five = ModeCandidate.ForPreview([normal, original, smooth, Row("Drift 1 beat", 100, 0.8),
+            Row("Beat model", 150, 0.7), flexible], 20000);
+        Assert.Equal(5, five.Count);
+        Assert.Same(original, five[1]);
         Assert.Empty(ModeCandidate.ForPreview([], 20000));
     }
 

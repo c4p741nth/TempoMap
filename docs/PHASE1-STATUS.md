@@ -97,8 +97,54 @@ commit it with that task. A new run resumes from the first task that is not `don
 | E80–E83 Slow sections and dense Beat model grids | done | base a99f662 | Normal checks the tempo on the section alone and verifies both joins. Compare all discounts extra Beat model lines. [Checks](#e80e83-checks) |
 | E84–E89 Fast pulses and repeated tempo changes | done | base c899aa7 | Normal checks alternating beats and follows short changes through subdivisions. Compare all checks missed runs. Added local project regression checks. [Checks](#e84e89-checks) |
 | E90–E93 Normal and alternative grids | done | base 2edba02 | Normal fits long regular steps and checks early returns to tempo. Auto-time previews Normal with distinct backups. Timing tools keeps the most used controls visible. [Checks](#e90e93-checks) |
+| E94–E97 Fractional ramps and attack timing | done | base ece8956 | Normal fits gradual changes locally. Hits checks the actual offset. Live remains available for played drums. [Checks](#e94e97-checks) |
 
 Status values: `todo`, `in-progress`, `done`, `blocked`.
+
+## E94–E97 checks
+
+E94–E95 fit fractional BPM between two sustained sections even if the song changes
+tempo again later. `CoreTiming.FitGradualRamps` defaults to on. Look for a monotone run
+with at least two intermediate sections. Check both anchors, test a constant increment
+per beat, require at least 85% of each half within 10 ms of the phase-adjusted model
+peaks and require a net reduction in capped timing error. Pair adjacent short steps
+when their combined line keeps the inner beat within 4 ms. The detector never reads
+the song name or map. On Dynamite the acceleration spans 56 beats from 200 to 216 BPM.
+The short return via 204 BPM is still approximate.
+
+E96 reuses sharp drum attacks. An integer multiplication converted samples past about
+49 s at 44.1 kHz to invalid times. The 51 s test returned −46394 ms before switching to
+floating point. With waveform alignment and `VerifyAttackOffset` enabled, a common
+10–24 ms correction needs at least 12 attacks per half and 85% of each half within
+4 ms of the correction. Normal applies it when aligned model agreement is at least
+95% and offers Before shift. Otherwise On hits can offer the correction as a backup.
+
+E97 shows Hits when at least 24 clear attacks are available. It measures the fraction
+within 10 ms of the actual preview without removing a shift. A live drum hint points to
+Live when it matches at least 80% of attacks and beats Normal by over ten points.
+On Billie Jean, Normal stayed at 117.213 BPM and hit 73 of 277 detected attacks.
+Live hit 262 with a median absolute error of 1.08 ms. All 553 red lines had the local
+mania map's BPMs and were 33 ms later. The map may derive from earlier editor output.
+
+On Dynamite standard (431697), Normal went from 8 to 32 lines and moved 16 ms later.
+Unshifted F10 against the map rose from 0.782154 to 0.989017. All 128 clear attacks
+matched. A separate spectral check reused the same 406 strong transients for both
+versions. Median absolute error fell from 14.77 to 1.29 ms across the song and from
+15.64 to 1.35 ms on 29 strong transients in the acceleration.
+
+Normal scores were unchanged on 216 of 219 entries, including all nine local projects.
+On 210 osu! entries, mean aligned F10 moved from 0.847130 to 0.847157 and unshifted
+F10 from 0.217513 to 0.211326. The other Dynamite maps use earlier offsets. Taiko
+(1159087) fell from 0.979090 to 0.224990 and mania (567907) from 0.972940 to 0.220877
+without alignment. Before shift scored 0.967068 and 0.966435 respectively. Check the
+three maps separately. The four other potential offset changes remained optional.
+
+Core passed 71/71, Editor 284/285 with the existing Linux file-lock failure. Disabling
+the new logic failed the targeted tests. All nine local project checks passed with
+the new switches off for the E83 control. Tested the installed Linux assemblies with
+playback stubbed at three window sizes. Checked switching sets, preserving the project
+before Apply, defaults, and disabling each pass and waveform alignment. Linux and Windows
+x64 Release builds and archive comparisons passed. Listening and Windows execution remain open.
 
 ## E90–E93 checks
 
@@ -387,6 +433,10 @@ Synthetic checks covered smooth drift, steady beats, fixed delay, phase jumps, o
 Linux App and eval built. Core passed 46/46. Editor passed 276/277 with the known file-lock failure.
 
 ## Last stop
+
+- 2026-12-18 · Codex on Linux, base ece8956. E94–E97 installed locally. Listen to Billie Jean
+  in Live and compare Normal with Before shift on Dynamite. Review short slowdowns and
+  absolute offsets on fresh maps. Keep the earlier KillerBeast slowdown on the list.
 
 - 2026-12-18 · Codex on Linux, base 2edba02. E90–E93 installed locally. Review the first
   KillerBeast slowdown and the beats near 215.2 s. Compare absolute offsets separately from

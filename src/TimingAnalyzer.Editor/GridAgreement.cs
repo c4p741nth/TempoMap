@@ -17,6 +17,29 @@ public sealed record GridScore(int ReferenceBeats, int PredictedBeats, double Me
 
 public static class GridAgreement
 {
+    /// <summary>Absolute agreement with clear drum attacks at Apply precision, without model alignment.
+    /// A global correction needs the same tight offset on both sides of the song.</summary>
+    public static (double? Match, int CorrectionMs) AttackFit(IReadOnlyList<double> attacks,
+        IReadOnlyList<TimingPoint> grid, double endMs)
+    {
+        if (attacks.Count < 24 || grid.Count == 0)
+            return (null, 0);
+
+        var errors = attacks.Select(t => -NearestSigned(grid, t, 1)).ToArray();
+        double match = errors.Count(d => Math.Abs(d) <= 10) / (double)errors.Length;
+        double median = errors.Order().ElementAt(errors.Length / 2);
+        if (Math.Abs(median) is < 10 or > 24)
+            return (match, 0);
+        int shift = (int)Math.Round(median);
+        if (grid[0].Time + shift < 0)
+            return (match, 0);
+        int middle = attacks.TakeWhile(t => t < endMs / 2).Count();
+        bool Agrees(IEnumerable<double> part, int count) =>
+            count >= 12 && part.Count(d => Math.Abs(d - shift) <= 4) >= 0.85 * count;
+        return (match, Agrees(errors.Take(middle), middle) && Agrees(errors.Skip(middle), errors.Length - middle)
+            ? shift : 0);
+    }
+
     /// <summary>Discount a grid that misses a sustained, regular run even if most of the song fits.</summary>
     public static double MissedRunPenalty(IReadOnlyList<double> peaks, IReadOnlyList<TimingPoint> aligned,
         double agreement, double? changes)

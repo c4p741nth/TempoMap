@@ -4,6 +4,40 @@ namespace TimingAnalyzer.Core.Tests;
 
 public class BeatModelRampTests
 {
+    [Theory]
+    [InlineData(160, 172, 48)]
+    [InlineData(184, 164, 40)]
+    public void FitsAFractionalSlopeBetweenSteadySectionsWithoutChangingALaterSwitch(int initial, int final, int count)
+    {
+        const double start = 123;
+        double from = start + 60 * 60000.0 / initial;
+        double time = from;
+        var ramp = new List<double>();
+        for (int k = 1; k <= count; k++)
+        {
+            ramp.Add(time);
+            time += 60000 / (initial + (final - initial) * (double)k / count);
+        }
+        double landing = ramp[^1];
+        var lines = new List<TimingSection> { new(start, initial) };
+        for (int step = 1; step <= 3; step++)
+            lines.Add(new(ramp[step * count / 4 - 4], initial + (final - initial) * step / 4.0));
+        lines.Add(new(landing, final));
+        lines.Add(new(landing + 100 * 60000.0 / final, initial));
+        double end = lines[^1].TimeMs + 20000;
+        var peaks = Enumerable.Range(0, 60).Select(k => start + k * 60000.0 / initial)
+            .Concat(ramp.Take(count - 1)).Concat(BeatModelTiming.GridBeats(lines, landing, end))
+            .Select(t => t + 5).ToArray();
+        var fitted = BeatModelRamp.FitGradual(lines, peaks, end);
+        Assert.Equal(lines[0], fitted[0]);
+        Assert.Equal(lines[^1], fitted[^1]);
+        Assert.Contains(fitted, p => Math.Abs(p.Bpm - Math.Round(p.Bpm)) > 0.1);
+        Assert.All(ramp, t => Assert.InRange(BeatModelTiming.Nearest(fitted, t), 0, 1));
+        var missing = peaks.Where(t => t < from || t >= ramp[count / 2]).ToArray();
+        Assert.Same(lines, BeatModelRamp.FitGradual(lines, missing, end));
+        Assert.Same(lines, BeatModelRamp.FitGradual(lines, BeatModelTiming.GridBeats(lines, start, end), end));
+    }
+
     [Fact]
     public void KeepsTheSlowTempoBetweenOpposingRampsEvenWithBusyHalfBeats()
     {

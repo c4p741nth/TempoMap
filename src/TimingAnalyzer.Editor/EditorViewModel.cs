@@ -1377,7 +1377,11 @@ public sealed partial class EditorViewModel : ObservableObject, IDisposable
         string count = modeCandidates.Count == 1 ? "1 set" : modeCandidates.Count.ToString(Invariant) + " sets";
         string hint = "";
         var best = modeCandidates.MaxBy(c => c.Agreement);
-        if (best?.Agreement > candidate.Agreement &&
+        var live = modeCandidates.FirstOrDefault(c => c.Mode == DriftMode(1));
+        if (candidate.Detection.LiveDrums is not null && live?.AttackAgreement >= 0.8 &&
+            live.AttackAgreement > candidate.AttackAgreement + 0.1)
+            hint = "Try Live for played drums (" + ModeCandidate.Percent(live.AttackAgreement) + " hits). ";
+        else if (best?.Agreement > candidate.Agreement &&
             ModeCandidate.Percent(best.Agreement) != ModeCandidate.Percent(candidate.Agreement))
             hint = best.Name + " has a higher model match (" + ModeCandidate.Percent(best.Agreement) + "). ";
         Status = candidate.Name + " · " + count + ". " + hint + Status;
