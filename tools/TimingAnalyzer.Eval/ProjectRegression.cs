@@ -28,7 +28,16 @@ internal static class ProjectRegression
                 throw new InvalidOperationException("Expected the pulse, offset and ranking checks to be enabled.");
             var modes = core.CompareModes(audio, EditorViewModel.DriftBeatChoices);
             var normal = modes.Single(m => m.Mode == EditorViewModel.NormalMode);
-            var preview = ModeCandidate.ForPreview(modes, audio.DurationMs).First();
+            var sets = ModeCandidate.ForPreview(modes, audio.DurationMs);
+            var preview = sets.First();
+            if (!core.AlignToEdge || preview != normal || preview.WaveformEdge != true || sets.Count < 2 ||
+                sets[1].Mode != ModeCandidate.OtherEdge || sets[1].WaveformEdge != false)
+                throw new InvalidOperationException("Expected Normal with edge on followed by edge off.");
+            core.AlignToEdge = false;
+            var withoutEdge = core.DetectMulti(audio);
+            core.AlignToEdge = true;
+            if (!sets[1].Detection.Sections.SequenceEqual(withoutEdge.Sections))
+                throw new InvalidOperationException("The second preview must match an independent edge-off analysis.");
             double Score(ModeCandidate mode) => GridAgreement.Score(reference,
                 MultiTimingProposal.FromDetection(mode.Detection).Sections, audio.DurationMs).F10;
             double normalF10 = Score(normal), previewF10 = Score(preview);

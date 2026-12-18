@@ -153,19 +153,19 @@ public sealed class CoreTiming : IDisposable
     public MultiTimingDetection DetectMulti(AudioContent audio) => DetectWithBeats(audio, out _, out _);
 
     // The drift experiment needs the same tracked beats and model peaks as Normal.
-    internal MultiTimingDetection DetectWithBeats(AudioContent audio, out IReadOnlyList<TrackedBeat> tracked, out double[]? peaks) =>
-        Normal(audio, out tracked, out peaks, out _, out _, out _);
+    internal MultiTimingDetection DetectWithBeats(AudioContent audio, out IReadOnlyList<TrackedBeat> tracked, out double[]? peaks)
+    {
+        var fit = PrepareNormal(audio, out tracked, out peaks, out var attacks);
+        var normal = fit(LagMs(audio));
+        return AlignToEdge ? FitDrums(audio, normal, tracked, ref attacks, out _, out _) : normal;
+    }
 
-    private MultiTimingDetection Normal(AudioContent audio, out IReadOnlyList<TrackedBeat> tracked,
-        out double[]? peaks, out double[] attacks, out bool kickHits, out (string Mode, MultiTimingDetection Detection)? alternative)
+    private MultiTimingDetection FitDrums(AudioContent audio, MultiTimingDetection result, IReadOnlyList<TrackedBeat> tracked,
+        ref double[] attacks, out bool kickHits, out (string Mode, MultiTimingDetection Detection)? alternative)
     {
         alternative = null;
         kickHits = false;
-        var result = DetectSections(audio, out tracked, out peaks);
-        var wobble = DrumWobble.Measure(audio.Mono, audio.Rate, tracked, out attacks);
-        if (wobble is { SuggestsLiveDrums: true })
-            result = result with { LiveDrums = new LiveDrumHint(wobble.MedianMs, wobble.Triples) };
-        if (!AlignToEdge || result.Sections.Count == 0)
+        if (result.Sections.Count == 0)
             return result;
 
         var grid = MultiTimingProposal.FromDetection(result).Sections;
@@ -174,7 +174,7 @@ public sealed class CoreTiming : IDisposable
         {
             var kicks = RepeatedDrums.Find(audio.Mono, audio.Rate);
             var line = new TimingSection(grid[0].Time, grid[0].Bpm);
-            if (RepeatedDrums.Follow(line, kicks, audio.DurationMs, tracked, LagMs(audio)) is { } followed)
+            if (RepeatedDrums.Follow(line, kicks, audio.DurationMs, tracked, MeasuredLagMs(audio)) is { } followed)
             {
                 var detection = result with
                 {
@@ -212,14 +212,17 @@ public sealed class CoreTiming : IDisposable
         return result;
     }
 
-    private MultiTimingDetection DetectSections(AudioContent audio, out IReadOnlyList<TrackedBeat> tracked, out double[]? peaks)
+    // Share the audio analysis across previews. Local step joins and drum corrections depend on the actual edge setting.
+    private Func<double, MultiTimingDetection> PrepareNormal(AudioContent audio, out IReadOnlyList<TrackedBeat> tracked,
+        out double[]? peaks, out double[] attacks)
     {
         Load(audio);
         Stage("Finding tempo sections");
         var (sections, beats, unmerged) = MultiBpmAnalyzer.AnalyzeWithBeats(envelope);
         tracked = beats;
         peaks = null;
-        double lagMs = LagMs(audio);
+        var wobble = DrumWobble.Measure(audio.Mono, audio.Rate, tracked, out attacks);
+        var live = wobble is { SuggestsLiveDrums: true } ? new LiveDrumHint(wobble.MedianMs, wobble.Triples) : null;
         float[]? downbeat = null;
         // The beat model's red lines replace the analyzer's when the per-song rule prefers them (docs/PHASE4-STATUS.md
         // N4: no evaluation set worse, 7 of 10 better). Without the model file the analyzer's answer stands.
@@ -229,17 +232,18 @@ public sealed class CoreTiming : IDisposable
             downbeat = down;
             peaks = BeatModelTiming.Beats(beat);
             if (RecoverTempoBreaks && PulseTransitions.RecoverBreak(sections, peaks, envelope) is { } recovered)
-                return new(recovered.Select(s => Shifted(s, lagMs)).ToArray(), Status: DetectionStatus(),
+                return lagMs => new(recovered.Select(s => Shifted(s, lagMs)).ToArray(), Status: DetectionStatus(), LiveDrums: live,
                     Note: " Found a short tempo change between steady sections." + EdgeNote(lagMs));
             if (FitLongSteps && BeatModelRamp.LongSteps(unmerged, peaks, audio.DurationMs) is { } steps)
-                return new(steps.Select(s => Shifted(s, lagMs)).ToList(), null, DetectionStatus(),
+                return lagMs => new(steps.Select(s => Shifted(s, lagMs)).ToList(), null, DetectionStatus(), live,
                     Note: " Found regular tempo steps." + EdgeNote(lagMs));
             var modelLines = BeatModelTiming.Lines(peaks);
             if (BeatModelTiming.PreferModel(envelope, OsuSections(sections), OsuSections(modelLines), audio.DurationMs))
-                return new(Restored(audio, modelLines, unmerged, lagMs), null, DetectionStatus(),
-                    null, BeatModelUsed: true, Note: EdgeNote(lagMs));
+                return lagMs => new(Restored(audio, modelLines, unmerged, lagMs), null, DetectionStatus(),
+                    live, BeatModelUsed: true, Note: EdgeNote(lagMs));
         }
-        if (sections.Count == 0) return new([], "cannot determine timing");
+        if (sections.Count == 0)
+            return _ => new([], "cannot determine timing", LiveDrums: live);
         var lines = sections.ToList();
         string barNote = "";
         if (Heads(audio) is { } model2)
@@ -277,7 +281,8 @@ public sealed class CoreTiming : IDisposable
                     (Math.Abs(moved) == 1 ? " beat" : " beats") + " to start a bar (the beat model's bar starts).";
             }
         }
-        return new(Restored(audio, lines, unmerged, lagMs, peaks ?? []), null, DetectionStatus(),
+        var pulse = peaks ?? [];
+        return lagMs => new(Restored(audio, lines, unmerged, lagMs, pulse), null, DetectionStatus(), live,
             Note: barNote + EdgeNote(lagMs));
     }
 
@@ -315,9 +320,17 @@ public sealed class CoreTiming : IDisposable
     /// <summary>Rank modes by adjusted agreement. Keep the displayed scores independent of ranking penalties.</summary>
     public IReadOnlyList<ModeCandidate> CompareModes(AudioContent audio, IReadOnlyList<int> driftBeats)
     {
-        var normal = Normal(audio, out var tracked, out var peaks, out var attacks, out var kickHits, out var alternative);
-        var modes = new List<(string Mode, MultiTimingDetection Detection)> { (EditorViewModel.NormalMode, normal) };
-        if (alternative is { } timing)
+        var fit = PrepareNormal(audio, out var tracked, out var peaks, out var attacks);
+        var on = FitDrums(audio, fit(MeasuredLagMs(audio)), tracked, ref attacks, out var kickHits, out var alternative);
+        Stage("Comparing waveform edge settings");
+        var off = fit(0);
+        var offsetCheck = OffsetEvidence.Compare(audio, on, off);
+        var modes = new List<(string Mode, MultiTimingDetection Detection)>
+        {
+            (EditorViewModel.NormalMode, AlignToEdge ? on : off),
+            (ModeCandidate.OtherEdge, AlignToEdge ? off : on)
+        };
+        if (AlignToEdge && alternative is { } timing)
             modes.Add(timing);
         if (Heads(audio) is not null) modes.Add((EditorViewModel.BeatModelMode, DetectBeatModel(audio)));
         double lagMs = LagMs(audio);
@@ -341,11 +354,18 @@ public sealed class CoreTiming : IDisposable
             if (detection.Sections.Count == 0 || detection.Error is not null)
                 continue;
             var points = MultiTimingProposal.FromDetection(detection).Sections;
+            bool? edge = mode switch
+            {
+                EditorViewModel.NormalMode => AlignToEdge,
+                ModeCandidate.OtherEdge => !AlignToEdge,
+                _ => null
+            };
             var hits = kickHits ? GridAgreement.KickMatch(attacks, points) :
                 GridAgreement.AttackFit(attacks, points, audio.DurationMs).Match;
             if (reference.Length == 0)
             {
-                candidates.Add(new(mode, detection, null, AttackAgreement: hits));
+                candidates.Add(new(mode, detection, null, AttackAgreement: hits, KickHits: kickHits, WaveformEdge: edge,
+                    OffsetCheck: edge.HasValue ? offsetCheck : null));
                 continue;
             }
             // Use Apply precision and one whole-song shift per mode, with Normal's windows shared by all modes.
@@ -367,7 +387,8 @@ public sealed class CoreTiming : IDisposable
                 agreement -= Math.Max(GridAgreement.MissedRunPenalty(peaks, aligned, agreement, changes),
                     GridAgreement.TransitionPenalty(agreement, changes, changeShare));
             candidates.Add(new(mode, detection, agreement, AllowHalfDoubleTempo ? local : changes, hits, kickHits,
-                AllowHalfDoubleTempo ? beat : null, AllowHalfDoubleTempo ? score.AlignedF10 : null));
+                AllowHalfDoubleTempo ? beat : null, AllowHalfDoubleTempo ? score.AlignedF10 : null, edge,
+                edge.HasValue ? offsetCheck : null));
         }
         return candidates.OrderByDescending(c => c.Agreement ?? -1).ToList();
     }

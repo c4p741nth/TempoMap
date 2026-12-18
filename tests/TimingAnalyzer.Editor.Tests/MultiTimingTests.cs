@@ -242,6 +242,124 @@ public class MultiTimingTests
         Assert.Equal(["compare", "multi", "multi"], calls);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task EdgeChoicesKeepTheConfiguredNormalFirstAndPreviewBothOffsets(bool edge)
+    {
+        var vm = await Loaded(new TimingPoint(0, 500));
+        vm.AlignToEdge = edge;
+        var active = new ModeCandidate(EditorViewModel.NormalMode, new([new(101, 500)]), 0.80, WaveformEdge: edge);
+        var other = new ModeCandidate(ModeCandidate.OtherEdge, new([new(106, 500)]), 0.35,
+            AttackAgreement: 0.42, BeatAlignment: 0.40, ExactGridMatch: 0.30, WaveformEdge: !edge);
+        var duplicate = new ModeCandidate(ModeCandidate.Flexible, other.Detection, 0.95);
+        await vm.CompareModesAsync(_ => Task.FromResult<IReadOnlyList<ModeCandidate>>([other, duplicate, active]));
+
+        Assert.Equal([active, other], vm.ModeCandidates);
+        Assert.Same(active, vm.SelectedModeCandidate);
+        Assert.Equal("101", vm.ProposalOffsetText);
+        Assert.Contains(edge ? "Edge on" : "Edge off", active.Summary);
+        Assert.Contains(edge ? "Edge off" : "Edge on", other.Summary);
+        Assert.Contains("120 BPM · 1 line · 106 ms", other.Summary);
+        Assert.Equal("Beat 40 % · Grid 30 % · hits 42 %", other.Scores);
+        vm.SelectedModeCandidate = other;
+        Assert.True(vm.HasSingleProposal);
+        Assert.Equal("106", vm.ProposalOffsetText);
+        Assert.Equal(edge, vm.AlignToEdge);
+        Assert.Equal(0, Assert.Single(vm.Edits.RedLines).Time);
+        vm.ApplyProposal(true);
+        Assert.Equal(106, Assert.Single(vm.Edits.RedLines).Time);
+        Assert.Equal(edge, vm.AlignToEdge);
+    }
+
+    [Fact]
+    public async Task AlternateEdgeCanChangeTheTempoMapWithoutApplyingIt()
+    {
+        var vm = await Loaded(new TimingPoint(0, 500));
+        var primary = new ModeCandidate(EditorViewModel.NormalMode, new([new(216, 500)]), 0.65, WaveformEdge: true);
+        var alternate = new ModeCandidate(ModeCandidate.OtherEdge, new([new(200, 500), new(8200, 400)]), 0.95,
+            WaveformEdge: false);
+        await vm.CompareModesAsync(_ => Task.FromResult<IReadOnlyList<ModeCandidate>>([alternate, primary]));
+        Assert.Same(primary, vm.SelectedModeCandidate);
+        vm.SelectedModeCandidate = alternate;
+        Assert.Contains("120–150 BPM · 2 lines · 200 ms", alternate.Summary);
+        Assert.Equal([200, 8200], vm.MultiProposal!.Sections.Select(p => p.Time));
+        vm.SelectedModeCandidate = primary;
+        Assert.True(vm.HasSingleProposal);
+        Assert.Null(vm.MultiProposal);
+        Assert.Equal(0, Assert.Single(vm.Edits.RedLines).Time);
+        Assert.True(vm.AlignToEdge);
+    }
+
+    [Theory]
+    [InlineData(100, false)]
+    [InlineData(120, true)]
+    public void OffsetEvidenceFollowsTheSamplesEvenWhenThePreferredSettingIsReversed(int first, bool edgeOn)
+    {
+        // 60 seconds at 44.1 kHz crosses the 32-bit sample-to-ms multiplication limit.
+        const int rate = 44100;
+        var samples = new double[rate * 60];
+        for (int t = first; t < 60000; t += 500)
+            Array.Fill(samples, 0.5, (int)Math.Round(t * (double)rate / 1000), 441);
+        var audio = AudioContent.Create(samples, rate);
+        var on = new MultiTimingDetection([new(120, 500)]);
+        var off = new MultiTimingDetection([new(100, 500)]);
+        var expected = new OffsetEvidence(edgeOn, edgeOn ? 120 : 0, edgeOn ? 0 : 120, 120);
+        Assert.Equal(expected, OffsetEvidence.Compare(audio, on, off));
+        Assert.Equal(new OffsetEvidence(!edgeOn, expected.OffHits, expected.OnHits, 120),
+            OffsetEvidence.Compare(audio, off, on));
+        Assert.Null(OffsetEvidence.Compare(audio, on, new([new(100, 250)])));
+        Assert.Null(OffsetEvidence.Compare(audio, on, new([new(110, 500)])));
+        Assert.Null(OffsetEvidence.Compare(audio, on, new([new(100, 500), new(5100, 500)])));
+        Assert.Null(OffsetEvidence.Compare(audio, new([new(120, 500), new(5120, 500)]),
+            new([new(100, 500), new(5115, 500)])));
+    }
+
+    [Fact]
+    public void ConflictingSparseOrUnrelatedAttacksCannotRecommendAnOffset()
+    {
+        var on = new MultiTimingDetection([new(120, 500)]);
+        var off = new MultiTimingDetection([new(100, 500)]);
+        OffsetEvidence? Check(Func<int, int> position, int count = 60)
+        {
+            var samples = new double[30000];
+            for (int i = 0; i < count; i++)
+                Array.Fill(samples, 0.6, 500 * i + position(i), 12);
+            return OffsetEvidence.Compare(AudioContent.Create(samples, 1000), on, off);
+        }
+
+        Assert.Null(Check(_ => 100, 0));
+        Assert.Null(Check(_ => 100, 41));
+        Assert.Null(Check(i => i < 30 ? 100 : 120));
+        Assert.Null(Check(i => i % 2 == 0 ? 100 : 120));
+        Assert.Null(Check(i => i % 3 == 0 ? 100 : 300));
+        Assert.Equal(new OffsetEvidence(false, 0, 60, 60), Check(_ => 100));
+    }
+
+    [Fact]
+    public async Task EdgeHintUsesAbsoluteAttacksWithoutOverridingTheDefaultOrFallingBackToAlignedScores()
+    {
+        var vm = await Loaded(new TimingPoint(0, 500));
+        var on = new ModeCandidate(EditorViewModel.NormalMode, new([new(120, 500)]), 0.60, WaveformEdge: true);
+        var off = new ModeCandidate(ModeCandidate.OtherEdge, new([new(100, 500)]), 0.98, WaveformEdge: false);
+        await vm.CompareModesAsync(_ => Task.FromResult<IReadOnlyList<ModeCandidate>>([on, off]));
+        Assert.DoesNotContain("higher model match", vm.Status);
+        Assert.DoesNotContain("closer to attacks", off.Summary);
+
+        var evidence = new OffsetEvidence(false, 3, 45, 50);
+        on = on with { OffsetCheck = evidence };
+        off = off with { OffsetCheck = evidence };
+        await vm.CompareModesAsync(_ => Task.FromResult<IReadOnlyList<ModeCandidate>>([on, off]));
+        Assert.Same(on, vm.SelectedModeCandidate);
+        Assert.DoesNotContain("closer to attacks", on.Summary);
+        Assert.Contains("closer to attacks", off.Summary);
+        Assert.Contains("Edge on 3/50 · Edge off 45/50", vm.Status);
+        vm.SelectedModeCandidate = off;
+        Assert.Contains("Edge on 3/50 · Edge off 45/50", vm.Status);
+        Assert.True(vm.AlignToEdge);
+        Assert.Equal(0, Assert.Single(vm.Edits.RedLines).Time);
+    }
+
     [Fact]
     public async Task NormalWinsEvenWithNoScoreAndFallbackUsesUnroundedScores()
     {

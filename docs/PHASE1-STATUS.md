@@ -103,9 +103,107 @@ commit it with that task. A new run resumes from the first task that is not `don
 | E104 Multi-BPM pulse runs | done | a6fedbe | Check tempo ratios, stepped slowdowns and missed runs. Weight weak transitions in Compare all. [Checks](#e104-checks) |
 | E105 Half and double tempo | done | a6fedbe | Show Beat and Grid separately. Rank backups by adjusted beat alignment. [Checks](#e105-checks) |
 | E106 Stepped tempo changes | done | 8e629c8 | Recover short steady stretches and preserve the return phase. [Checks](#e106-checks) |
-| E107 Variable tempo ramps | done | base 8e629c8 | Follow changes in acceleration and drum-led slowdowns. [Checks](#e107-checks) |
+| E107 Variable tempo ramps | done | cf316e2 | Follow changes in acceleration and drum-led slowdowns. [Checks](#e107-checks) |
+| E108 Waveform edge previews | done | base cf316e2 | Compare Normal with waveform edge on and off in the Auto-time dropdown. [Checks](#e108-checks) |
+| E109 Absolute offset evidence | done | base cf316e2 | Compare sharp audio attacks before suggesting an offset. [Checks](#e109-checks) |
 
 Status values: `todo`, `in-progress`, `done`, `blocked`.
+
+## E109 checks
+
+Normal now labels the offset closer to sharp attacks only when the two grids have
+the same BPMs and differ by a constant shift greater than 10 ms (1 ms tolerance
+for rounding). The status bar shows counts for both grids. The saved default,
+red lines and model scores stay unchanged. A model score that allows a global
+shift can no longer recommend one Normal offset over the other.
+
+The check selects sharp rises from mono audio using the 6 ms energy test described
+in E108, without using predicted beats, filenames or reference maps. In each half
+require at least 12 rises, at least half within 10 ms of the leading grid, and a
+lead of at least 20 percentage points. Both halves must favor the same offset.
+The badge measures proximity to attacks only. Edge on itself uses waveform rises,
+so this comparison favors that convention and cannot validate BPM or musical intent.
+
+The 203 Linux comparisons reproduced E108's line counts, dropdown order for both
+Normal entries, number of sets, first-line times, displayed scores and map metrics.
+Both settings matched standalone results on seven inputs, with the same evidence
+after reversing the default. All ten project checks matched E108. The badge appeared
+on 31 rows, all Edge on. On these rows raw Grid F10 was higher for Edge off on 24,
+higher for Edge on on five and tied on two. The other 172 rows had no badge.
+
+M1LLI0N PP had 114/157 sharp rises near Edge on and 2/157 near Edge off. Shifter
+had 60 rises in the first half but only five in the second, so it received no
+badge despite a 47/65 versus 2/65 overall difference. My Dearest was excluded
+because following the kicks changed the tempo map.
+
+Core passed 87/87. Editor passed 300/301 with the known Linux locked-file failure.
+All 24 MultiTiming tests passed. Disabling the evidence result and restoring the
+old hint in an isolated copy failed the four new cases. Synthetic pulse trains
+covered fixed tempo, abrupt changes and irregular intervals. The offset check
+picked each of the two known offsets on 30 controls apiece and abstained on
+60 conflicting or unrelated controls. These tests isolate the comparison logic.
+
+The Linux desktop shortcut showed the label and counts on M1LLI0N PP. Switching
+previews left the existing line untouched. Verified both x64 packages by checksum
+and extraction. Windows execution and listening remain untested. The local
+reports and screenshots are in `artifacts/local-e109/`.
+
+### Next independent evaluation
+
+Freeze the E109 build and thresholds before looking at new examples. Aim for ten
+steady tracks, ten with changes (both abrupt and gradual), and ten with live or
+drifting timing. Group multiple encodings, edits and maps of the same recording.
+Check for overlap with known training and tuning inputs and flag any uncertain
+provenance. Save audio-only predictions before opening references. Report coverage
+and mistaken hints separately by group, alongside unshifted Grid, aligned Grid
+and Beat, plus listening checks with hidden labels. Keep references with differences
+of opinion separate. Once a recording informs a fix, use it for regression only.
+
+## E108 checks
+
+With the BPM box empty, Normal + alternatives shows both waveform edge settings.
+The saved setting comes first even if the other has a higher model score. Both
+remain available when the offsets differ by less than 10 ms or the model has no
+score. Other backups keep four slots and skip duplicate grids. Each Normal row
+shows the BPM range, line count, first red line and scores. Selection leaves
+Settings and current timing untouched. One-line proposals keep an editable offset.
+
+The two fits share the audio analysis, tracked beats and model outputs. Each uses
+its own lag when joining local steps. Only Edge on can follow repeated kicks and
+apply drum corrections. Before shift still means before the last drum correction.
+In My Dearest, Edge on followed kicks with 55 lines while Edge off kept one line.
+
+All 203 Linux inputs retained E107's default Normal line count, raw and aligned
+Beat and Grid scores and fitted shift. The four Camellia tracks, My Dearest,
+Dynamite and Billie Jean matched separate on/off runs line for line in both
+preview orders. The ten project checks matched E107 and now verify the second
+preview against a standalone edge-off run. One test input named audio.MP3 needed
+its actual audio.mp3 path in the local Linux test list.
+
+| Camellia input               | First line on / off (ms) | Grid F10 vs file on / off | Hits on / off |
+| ---------------------------- | -----------------------: | ------------------------: | ------------: |
+| M1LLI0N PP                   |              1815 / 1793 |           0.0000 / 0.9856 |      92% / 2% |
+| Parallel Universe Shifter    |                995 / 976 |           0.0034 / 0.9347 |      80% / 5% |
+| Electromagnetic Stealth Girl |              2735 / 2720 |           0.3642 / 0.9810 |      88% / 2% |
+| OOPARTS                      |              3999 / 3978 |           0.4425 / 0.3478 |      86% / 3% |
+
+Grid F10 above checks absolute times within 10 ms against the local maps. Hits
+checks selected audio attacks. Both Shifter previews showed 83% Beat and 74% Grid
+against the model. A separate check selected abrupt rises from decoded mono energy
+without consulting a grid. It compared adjacent 6 ms windows, requiring a 12 dB
+increase to at least half the song's mean power and a local maximum within 40 ms.
+On Shifter, 47 of 65 rises fell within 10 ms of Edge on and 2 of 65 of Edge off.
+With 12 ms windows the counts were 21 and 1 of 33. Rises can include subdivisions
+and other sounds. They cannot establish the artist's intended timing. [N4c](PHASE4-STATUS.md)
+identifies Shifter as training data. These maps also informed the timing rules.
+Use them for regression checks and evaluate generalization on separate recordings.
+
+Core passed 87/87. Editor passed 296/297 on Linux with the existing locked-file
+failure. All 20 MultiTiming cases passed. Removing the second choice in an isolated
+build failed the three new cases. Verified both x64 archives and checksums. The Linux
+desktop shortcut opened Shifter and the dropdown switched from on to off without
+applying. Windows execution and listening remain untested. Local results and
+screenshots are in `artifacts/local-e108/`.
 
 ## E107 checks
 
@@ -676,6 +774,12 @@ Synthetic checks covered smooth drift, steady beats, fixed delay, phase jumps, o
 Linux App and eval built. Core passed 46/46. Editor passed 276/277 with the known file-lock failure.
 
 ## Last stop
+
+- 2026-12-18 · E109 on base cf316e2 with E108. Installed on Linux. See [offset evidence](#e109-checks).
+  Next, record blind predictions on fresh audio before opening maps. See [evaluation plan](#next-independent-evaluation).
+
+- 2026-12-18 · E108 on base cf316e2. The Linux shortcut now offers [both waveform settings](#e108-checks).
+  Next, listen across offsets on unseen recordings and check Windows. Keep Shifter for regression.
 
 - 2026-12-18 · E107 on base 8e629c8. Installed on Linux. See [variable tempo checks](#e107-checks).
   Next, inspect Shifter around 80–85 and 280–285 seconds. Check absolute offset and

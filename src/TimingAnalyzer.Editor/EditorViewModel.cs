@@ -1386,14 +1386,17 @@ public sealed partial class EditorViewModel : ObservableObject, IDisposable
         }
         // A BPM typed into the proposal shown before is dropped with it, so it does not lock the next Auto-time unseen.
         CancelDrag(); Proposal = null; MultiProposal = null; ProposalOffsetText = ""; LockedBpmText = "";
-        ShowDetection(candidate.Detection, note, arrange, oneLineAsSingle: candidate.Mode == NormalMode);
+        ShowDetection(candidate.Detection, note, arrange, oneLineAsSingle: candidate.IsNormal);
         string count = modeCandidates.Count == 1 ? "1 set" : modeCandidates.Count.ToString(Invariant) + " sets";
         string hint = "";
-        var best = modeCandidates.MaxBy(c => c.Agreement);
+        // Aligned model scores remove a global shift and cannot select the better absolute offset.
+        var best = modeCandidates.Where(c => !candidate.IsNormal || !c.IsNormal).MaxBy(c => c.Agreement);
         var live = modeCandidates.FirstOrDefault(c => c.Mode == DriftMode(1));
         if (candidate.Detection.LiveDrums is not null && live?.AttackAgreement >= 0.8 &&
             live.AttackAgreement > candidate.AttackAgreement + 0.1)
             hint = "Try Live for played drums (" + ModeCandidate.Percent(live.AttackAgreement) + " hits). ";
+        else if (candidate.OffsetCheck is { } check)
+            hint = FormattableString.Invariant($"Sharp attacks within 10 ms · Edge on {check.OnHits}/{check.Total} · Edge off {check.OffHits}/{check.Total}. ");
         else if (!candidate.KickHits && best?.Agreement > candidate.Agreement)
         {
             double? top = best.BeatAlignment ?? best.Agreement;

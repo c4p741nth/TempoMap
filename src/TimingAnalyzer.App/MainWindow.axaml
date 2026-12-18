@@ -342,7 +342,16 @@
                 </StackPanel>
                 <ComboBox x:Name="ModeCandidatesBox" MinWidth="230" ItemsSource="{Binding ModeCandidates}" SelectedItem="{Binding SelectedModeCandidate, Mode=TwoWay}"
                           IsVisible="{Binding HasModeCandidates}" AutomationProperties.Name="Compared Auto-time modes"
-                          ToolTip.Tip="Normal previews first. Beat accepts synchronized half or double tempo. Grid counts every beat. Changes checks Beat around tempo changes. All three compare with the model within 10 ms after one shift of up to 50 ms. Hits checks drum attacks without shifting. Kick hits includes half beats." />
+                          ToolTip.Tip="Normal lists your waveform edge setting first, then the other setting. The time is the first red line. Switching previews keeps Settings unchanged. Beat, Grid and changes compare with the model after one shift. Hits checks attacks without shifting. Closer to attacks compares the same tempo at both offsets with sharp rises in the audio, without using the model to choose the rises.">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="e:ModeCandidate">
+                      <StackPanel Spacing="2">
+                        <TextBlock Text="{Binding Summary}" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding Scores}" FontSize="12" />
+                      </StackPanel>
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
             </WrapPanel>
             </Border>
             <!-- Shift: fine-tune red lines by a fraction of their beat or by milliseconds, and their BPM by a step. -->

@@ -28,6 +28,14 @@ Status values: `todo`, `in-progress`, `done`, `blocked`.
 
 ## Last stop
 
+- 2026-12-18 · E109 on base cf316e2 with E108. Offset hints now require absolute timing evidence.
+  Core passed 87/87. The single-tempo port and parity fixtures are unchanged.
+  See [E109 checks](PHASE1-STATUS.md#e109-checks).
+
+- 2026-12-18 · E108 on base cf316e2 (E107). Auto-time previews both waveform edge settings.
+  Core passed 87/87. The single-tempo port and parity fixtures are unchanged.
+  See [E108 checks](PHASE1-STATUS.md#e108-checks).
+
 - 2026-12-18 · E107 on base 8e629c8 (E106). Normal follows changes in acceleration.
   Core passed 87/87. The single-tempo port and parity fixtures are unchanged.
   See [E107 checks](PHASE1-STATUS.md#e107-checks).

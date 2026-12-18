@@ -13,14 +13,18 @@ public sealed record MultiTimingDetection(IReadOnlyList<TimingPoint> Sections, s
 /// <summary>One Auto-time mode's answer and how well its beats agree with the beat model's (0-1; null without the model).</summary>
 public sealed record ModeCandidate(string Mode, MultiTimingDetection Detection, double? Agreement,
     double? TransitionAgreement = null, double? AttackAgreement = null, bool KickHits = false,
-    double? BeatAlignment = null, double? ExactGridMatch = null)
+    double? BeatAlignment = null, double? ExactGridMatch = null, bool? WaveformEdge = null,
+    OffsetEvidence? OffsetCheck = null)
 {
     public const string Flexible = "Flexible";
     public const string Steady = "Steady";
+    public const string OtherEdge = "Other edge";
+    public bool IsNormal => Mode is EditorViewModel.NormalMode or OtherEdge;
 
     /// <summary>Short labels for preview sets. Keep the source mode for manual analysis and bar placement.</summary>
     public string Name => Mode switch
     {
+        _ when WaveformEdge is bool edge => edge ? "Normal · Edge on" : "Normal · Edge off",
         EditorViewModel.BeatModelMode => "Pulse",
         "Drift 1 beat" => "Live",
         _ when Mode.StartsWith("Drift ", StringComparison.Ordinal) => "Smooth",
@@ -34,19 +38,21 @@ public sealed record ModeCandidate(string Mode, MultiTimingDetection Detection, 
         var grids = new List<List<double>>();
         foreach (var row in candidates.Where(c => c.Detection.Error is null && c.Detection.Sections.Count > 0)
             .OrderByDescending(c => c.Mode == EditorViewModel.NormalMode)
+            .ThenByDescending(c => c.Mode == OtherEdge)
             .ThenByDescending(c => c.Mode == Steady).ThenByDescending(c => c.Agreement))
         {
             if (sets.Any(s => s.Name == row.Name))
                 continue;
-            if (sets.Count > 0 && row.Mode != Steady && row.Agreement < 0.5 && row.Agreement < sets[0].Agreement &&
+            if (sets.Count > 0 && !row.IsNormal && row.Mode != Steady && row.Agreement < 0.5 && row.Agreement < sets[0].Agreement &&
                 row.TransitionAgreement is null or < 0.5)
                 continue;
             var points = MultiTimingProposal.FromDetection(row.Detection).Sections;
             var grid = GridAgreement.Beats(points, 0, endMs);
-            if (grids.Any(old => SameBeats(old, grid)))
+            // Show both explicit settings even if the two offsets fall inside the 10 ms duplicate tolerance.
+            if (!row.IsNormal && grids.Any(old => SameBeats(old, grid)))
                 continue;
             sets.Add(row);
-            if (sets.Count == 5)
+            if (sets.Count(c => c.Mode != OtherEdge) == 5)
                 break;
             grids.Add(grid);
         }
@@ -79,13 +85,30 @@ public sealed record ModeCandidate(string Mode, MultiTimingDetection Detection, 
         normalLines <= 0 || beats <= 0 ? 0 : Math.Clamp((lines - normalLines) / (double)beats - 1.0 / 32, 0, 0.09);
 
     public static string Percent(double? agreement) => agreement is { } a ? (a * 100).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " %" : "no estimate";
-    /// <summary>The list row: mode, red lines, agreement with the beat model.</summary>
-    public override string ToString() => Name + " · " + Detection.Sections.Count.ToString(CultureInfo.InvariantCulture) +
-        (Detection.Sections.Count == 1 ? " line · " : " lines · ") +
+    public string Summary
+    {
+        get
+        {
+            var lines = Detection.Sections;
+            string count = lines.Count.ToString(CultureInfo.InvariantCulture) + (lines.Count == 1 ? " line" : " lines");
+            if (!WaveformEdge.HasValue || lines.Count == 0)
+                return Name + " · " + count;
+            var points = MultiTimingProposal.FromDetection(Detection).Sections;
+            string low = OsuPrecision.FormatBpm(points.Min(p => p.Bpm));
+            string high = OsuPrecision.FormatBpm(points.Max(p => p.Bpm));
+            string tempo = low == high ? low : low + "–" + high;
+            string pick = OffsetCheck is { } check && check.EdgeOn == WaveformEdge ? " · closer to attacks" : "";
+            return Name + " · " + tempo + " BPM · " + count + " · " + OsuPrecision.FormatTime(points[0].Time) + " ms" + pick;
+        }
+    }
+
+    public string Scores =>
         (BeatAlignment.HasValue ? "Beat " + Percent(BeatAlignment) + " · Grid " + Percent(ExactGridMatch) :
             (Agreement.HasValue ? "model match " : "") + Percent(Agreement)) +
         (TransitionAgreement.HasValue ? " · changes " + Percent(TransitionAgreement) : "") +
         (AttackAgreement.HasValue ? (KickHits ? " · kick hits " : " · hits ") + Percent(AttackAgreement) : "");
+
+    public override string ToString() => Summary + " · " + Scores;
 }
 
 /// <summary>The drums wobble enough from beat to beat to suggest drift mode's red line on every beat (Core DrumWobble).</summary>
