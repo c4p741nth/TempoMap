@@ -220,8 +220,7 @@ public sealed class CoreTiming : IDisposable
             var (beat, down) = activations;
             downbeat = down;
             peaks = BeatModelTiming.Beats(beat);
-            if (RecoverTempoBreaks && sections.Count == 1 &&
-                PulseTransitions.RecoverBreak(sections[0], peaks, envelope) is { } recovered)
+            if (RecoverTempoBreaks && PulseTransitions.RecoverBreak(sections, peaks, envelope) is { } recovered)
                 return new(recovered.Select(s => Shifted(s, lagMs)).ToArray(), Status: DetectionStatus(),
                     Note: " Found a short tempo change between steady sections." + EdgeNote(lagMs));
             if (FitLongSteps && BeatModelRamp.LongSteps(unmerged, peaks, audio.DurationMs) is { } steps)

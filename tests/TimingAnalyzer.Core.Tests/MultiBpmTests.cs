@@ -57,9 +57,36 @@ public class MultiBpmTests
         Assert.Equal(new TimingSection(from, 200), fit[1]);
         Assert.InRange(Math.Abs(fit[2].TimeMs - to), 0, 5);
         Assert.Equal(150, fit[2].Bpm);
+        var missedStart = peaks.Where(t => t != from).ToArray();
+        Assert.Equal(fit, PulseTransitions.RecoverBreak(detected, missedStart, envelope));
+        Assert.Null(PulseTransitions.RecoverBreak(detected, missedStart, Envelope(all.Where(p => p.Item1 != from), end)));
+        var last = new TimingSection(to, 300);
+        Assert.Equal(fit, PulseTransitions.RecoverBreak([detected, last], peaks, envelope));
+        Assert.Null(PulseTransitions.RecoverBreak([detected, last with { TimeMs = to + 400 }], peaks, envelope));
         Assert.Null(PulseTransitions.RecoverBreak(detected, peaks, new double[(int)end]));
         Assert.Null(PulseTransitions.RecoverBreak(detected, outside.Select(p => p.Item1).ToArray(), envelope));
         Assert.Null(PulseTransitions.RecoverBreak(detected, Beats(300, 150, end).Select(p => p.Item1).ToArray(), envelope));
+    }
+
+    [Fact]
+    public void ShortBreakCanReturnThreeBeatsAfterTheBackwardScanStops()
+    {
+        TimingSection[]? Recover(int count)
+        {
+            const double from = 40300, end = 95000, period = 500;
+            double to = from + count * 400;
+            var onsets = Beats(300, 120, from).Concat(Beats(from, 150, to))
+                .Concat(Beats(to, 120, end)).ToArray();
+            // Two extra peaks make the tail look steady three beats into the faster section.
+            var peaks = onsets.Select(p => p.Item1).Append(to - 2 * period).Append(to - 3 * period).Order().ToArray();
+            return PulseTransitions.RecoverBreak(new TimingSection(100, 240), peaks, Envelope(onsets, end));
+        }
+
+        var fit = Recover(14);
+        Assert.NotNull(fit);
+        Assert.Equal(new TimingSection(40300, 150), fit[1]);
+        Assert.Equal(new TimingSection(45900, 120), fit[2]);
+        Assert.Null(Recover(31));
     }
 
     [Fact]

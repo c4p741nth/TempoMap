@@ -28,6 +28,14 @@ Status values: `todo`, `in-progress`, `done`, `blocked`.
 
 ## Last stop
 
+- 2026-12-18 · E103 on base 706e952. Normal checks short changes across encodings.
+  Core passed 74/74. Parity entry point, reference and expected results unchanged.
+  See [E103 checks](PHASE1-STATUS.md#e103-checks).
+
+- 2026-12-18 · Verified E102 at 706e952 through the Linux desktop shortcut. Normal
+  reproduced the three ReCreate lines from audio alone. No engine or parity changes.
+  See [the editor checkpoint](PHASE1-STATUS.md#last-stop).
+
 - 2026-12-18 · Codex · E98–E102 on base 3f6c496. Normal can follow repeating drum
   waveforms and recover a short change inside a fast single-tempo estimate. Core passed
   73/73. No changes to the parity entry point, reference or expected results.

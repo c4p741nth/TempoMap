@@ -55,6 +55,7 @@ Nothing open. T1-T6 done, parity 45/45 (rechecked 2026-10-18).
 - [x] **A short tempo section** between steady sections. With the BPM lock cleared, Normal matches
   all three lines of the ReCreate FLAC project, including 18 beats at 180 BPM from 49 109 to 55 109 ms.
   The two sides support 143 BPM. See [E98–E102](PHASE1-STATUS.md#e98e102-checks).
+- [x] Recover the same short change from both Vorbis copies. See [E103](PHASE1-STATUS.md#e103-checks).
 - [ ] Phase check by ear of the beat-head phase on the 38 evaluation songs it made worse (M1LLI0N PP 0.951 → 0.579,
   IRIS 0.752 → 0.592): the sets improved (every set equal or better), single songs did not all.
 

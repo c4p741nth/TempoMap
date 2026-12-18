@@ -99,8 +99,42 @@ commit it with that task. A new run resumes from the first task that is not `don
 | E90–E93 Normal and alternative grids | done | base 2edba02 | Normal fits long regular steps and checks early returns to tempo. Auto-time previews Normal with distinct backups. Timing tools keeps the most used controls visible. [Checks](#e90e93-checks) |
 | E94–E97 Fractional ramps and attack timing | done | base ece8956 | Normal fits gradual changes locally. Hits checks the actual offset. Live remains available for played drums. [Checks](#e94e97-checks) |
 | E98–E102 Repeated kicks, short changes and BPM lock | done | base 3f6c496 | Normal follows drifting kicks and recovers short changes between steady sections. Steady keeps the original tempo. [Checks](#e98e102-checks) |
+| E103 Short tempo changes across encodings | done | base 706e952 | Normal checks later return beats when extra peaks move the boundary. [Checks](#e103-checks) |
 
 Status values: `todo`, `in-progress`, `done`, `blocked`.
+
+## E103 checks
+
+Both ReCreate Vorbis files gave one line at 285.993 BPM in E102. The FLAC returned
+three. All three had the same sample count. Cross-correlation against FLAC measured
+zero shift in 229 windows per copy. Swapping the model scores around 54.26 and
+55.51 seconds reproduced the switch. The backward scan on Vorbis reached 53.829 s
+and only searched earlier, missing the return near 55.088 s before edge alignment.
+
+Normal now also checks the next three beats. Reject a winning interval over 12 seconds
+instead of cutting it short. If the model misses the opening beat, a strong onset can
+confirm it. When the detector split the recording, the estimated return must also
+agree with the start of the final section within 15 ms. The existing phase, beat
+count, interior peak and onset checks still apply. The model threshold is unchanged.
+Disable the entire pass with `CoreTiming.RecoverTempoBreaks`.
+
+The two original Vorbis files and the FLAC now match all three project lines exactly.
+Disabling recovery returns one line at 285.993 BPM on each. Six additional Vorbis
+encodes recovered the same 143 / 180 / 143 BPM sequence. The five at 44.1 kHz
+(quality 4 through 8) differed by at most 1 ms, the 48 kHz quality 6 encode by
+at most 3 ms. These are variants of one song.
+
+All 1,776 result rows across the 221 previous inputs matched E102, including line
+counts and raw and aligned F10. The two OGG inputs were checked separately.
+Opened all three original audio files through the installed Linux desktop shortcut
+on a virtual KDE display. The Auto-time previews matched the project points in
+every field. Apply and Undo passed on the osu! OGG. No listening or Windows run.
+
+Core passed 74/74. The synthetic tests failed as expected when the search extension,
+duration cap, onset check or final section check was removed individually. Editor
+passed 285/286 with the existing Windows file-lock failure on Linux. All ten local
+project checks passed. Both x64 archives were extracted and verified using the
+E102 self-contained runtime files and rebuilt Release assemblies.
 
 ## E98–E102 checks
 
@@ -478,6 +512,17 @@ Synthetic checks covered smooth drift, steady beats, fixed delay, phase jumps, o
 Linux App and eval built. Core passed 46/46. Editor passed 276/277 with the known file-lock failure.
 
 ## Last stop
+
+- 2026-12-18 · E103 on base 706e952, installed on Linux. See the [encoding checks](#e103-checks).
+  Next, try other recordings with short changes and check playback on Windows.
+
+- 2026-12-18 · Linux desktop check at 706e952. Launched ReCreate of the Red through
+  the installed Desktop shortcut on a virtual KDE display. All 240 installed files
+  matched the E102 Linux archive. About still displays the release version 20261026.1.
+  The saved 286 BPM lock fitted a single offset of 143 ms. Clearing the field and
+  opening the FLAC separately with fresh settings both reproduced all three project
+  lines. Apply and Undo passed on the FLAC. The original project, audio and settings
+  hashes stayed unchanged. No listening test.
 
 - 2026-12-18 · Codex on Linux, base 3f6c496. E98–E102 installed locally. Check My Dearest
   between 0:45 and 1:09 by ear, test a fresh dense mix and try the BPM lock on Windows.

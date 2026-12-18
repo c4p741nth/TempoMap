@@ -6,8 +6,19 @@ public static class PulseTransitions
     private const double Tolerance = 15;
     private const double MaxGap = 12000;
 
-    /// <summary>A short change can leave two long sections at the same tempo but on different beats.
-    /// Try the underlying pulse only when the detector returned one fast subdivision for the whole song.</summary>
+    /// <summary>When the detector split the song, require its final section to confirm the return.</summary>
+    public static TimingSection[]? RecoverBreak(IReadOnlyList<TimingSection> sections, double[] peaks, double[] envelope)
+    {
+        if (sections.Count == 0)
+            return null;
+        var tail = sections[^1];
+        var fit = RecoverBreak(tail, peaks, envelope);
+        if (sections.Count > 1 && fit is not null && Math.Abs(fit[^1].TimeMs - tail.TimeMs) > Tolerance)
+            return null;
+        return fit;
+    }
+
+    /// <summary>A short change can leave two long sections at the same tempo but on different beats.</summary>
     public static TimingSection[]? RecoverBreak(TimingSection single, double[] peaks, double[] envelope)
     {
         double bpm = Math.Round(single.Bpm / 2);
@@ -64,9 +75,11 @@ public static class PulseTransitions
             return null;
         double best = 0;
         TimingSection[]? result = null;
-        // The first weak four-beat window may still contain one beat on the old grid.
-        foreach (double from in Enumerable.Range(0, 5).Select(k => a + k * period).Where(Heard))
-            foreach (double to in Enumerable.Range(0, 5).Select(k => b - k * period).Where(Heard))
+        // A strong onset can mark the downbeat even when the model misses that one peak.
+        bool Start(double t) => Heard(t) || SectionCheck.Mean(smooth, period, t, t, t + 1) >= mean + sd;
+        // Extra peaks can carry the backward scan into the break. Also try three beats later.
+        foreach (double from in Enumerable.Range(0, 5).Select(k => a + k * period).Where(Start))
+            foreach (double to in Enumerable.Range(-3, 8).Select(k => b - k * period).Where(Heard))
             {
                 double gap = to - from;
                 for (int n = 8; n <= 1.5 * gap / period; n++)
@@ -82,7 +95,10 @@ public static class PulseTransitions
                     if (fit > 0.5 && hits * fit > best)
                     {
                         best = hits * fit;
-                        result = [new(first, bpm), new(from, tempo), new(from + n * step, bpm)];
+                        // Reject a long break instead of truncating it to a weaker, shorter fit.
+                        result = n * step <= MaxGap
+                            ? [new(first, bpm), new(from, tempo), new(from + n * step, bpm)]
+                            : null;
                     }
                 }
             }
