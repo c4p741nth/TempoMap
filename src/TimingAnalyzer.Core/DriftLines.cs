@@ -33,7 +33,11 @@ public static class DriftLines
         return Fit(MultiBpmAnalyzer.TrackBeats(d, o, anchor), beatsPerLine);
     }
 
-    internal static IReadOnlyList<TimingSection> Fit(IReadOnlyList<TrackedBeat> beats, int beatsPerLine)
+    /// <summary>Fit variable-length groups. Keep a single tempo while one line can follow all trusted hits.</summary>
+    public static IReadOnlyList<TimingSection> Flexible(IReadOnlyList<TrackedBeat> beats) =>
+        beats.Count < 4 ? [] : OnEveryBeat(beats, flexible: true);
+
+    public static IReadOnlyList<TimingSection> Fit(IReadOnlyList<TrackedBeat> beats, int beatsPerLine)
     {
         if (beatsPerLine < 1) throw new ArgumentOutOfRangeException(nameof(beatsPerLine));
         if (beats.Count < 4) return [];
@@ -86,19 +90,42 @@ public static class DriftLines
     /// are whole ms with the BPM of the whole-ms spacing, so each beat ends exactly on the next red line in osu!; a
     /// line with the same spacing as the one before is left out, since that line already lands on it.
     /// </summary>
-    private static IReadOnlyList<TimingSection> OnEveryBeat(IReadOnlyList<TrackedBeat> beats)
+    private static IReadOnlyList<TimingSection> OnEveryBeat(IReadOnlyList<TrackedBeat> beats, bool flexible = false)
     {
         if (Robust(beats, RepairBeats) is not { } fit) return [];
         var (x, use, groups) = fit;
         double limit = Limit(beats, use, x, RepairBeats, groups) ?? 0;
         var kept = Enumerable.Range(0, beats.Count)
             .Where(k => beats[k].Weight > 0 && Math.Abs(beats[k].TimeMs - Time(x, k, RepairBeats, groups)) <= limit).ToArray();
+        var times = kept.Select(i => Math.Floor(beats[i].TimeMs + 0.5)).ToArray();
+        return Compact(times, flexible ? 10 : 0, kept);
+    }
+
+    internal static List<TimingSection> Compact(double[] times, double tolerance, int[]? indices = null)
+    {
         var lines = new List<TimingSection>();
         double previous = double.NaN;
-        for (int i = 0; i + 1 < kept.Length; i++)
+        int Beat(int i) => indices?[i] ?? i;
+        for (int i = 0; i + 1 < times.Length;)
         {
-            double from = Math.Floor(beats[kept[i]].TimeMs + 0.5), to = Math.Floor(beats[kept[i + 1]].TimeMs + 0.5);
-            double length = (to - from) / (kept[i + 1] - kept[i]);
+            double from = times[i];
+            int last = i + 1;
+            if (tolerance > 0)
+            {
+                // Each hit constrains the range of beat lengths that keep the full group within tolerance.
+                double min = 0, max = double.PositiveInfinity;
+                for (int j = last; j < times.Length && min <= max; j++)
+                {
+                    double span = times[j] - from;
+                    int count = Beat(j) - Beat(i);
+                    if (span / count >= min && span / count <= max)
+                        last = j;
+                    min = Math.Max(min, (span - tolerance) / count);
+                    max = Math.Min(max, (span + tolerance) / count);
+                }
+            }
+            double length = (times[last] - from) / (Beat(last) - Beat(i));
+            i = last;
             if (length <= 0 || length == previous) continue;
             lines.Add(new TimingSection(from, 60000 / length));
             previous = length;

@@ -121,13 +121,19 @@ public static class BeatModelTiming
     private static double OnPeaks(double[] d, double[] beats)
     {
         double mean = d.Average(), sd = Math.Sqrt(d.Average(x => (x - mean) * (x - mean)));
+        return OnPeaks(d, beats, mean + sd);
+    }
+
+    internal static double OnPeaks(double[] d, double[] beats, double threshold)
+    {
         int hits = 0;
         foreach (double t in beats)
         {
             int c = (int)Math.Round(t + MultiBpmAnalyzer.PeakToOsuMs);
             double best = double.MinValue;
             for (int j = Math.Max(0, c - 10); j <= Math.Min(d.Length - 1, c + 10); j++) best = Math.Max(best, d[j]);
-            if (best > mean + sd) hits++;
+            if (best > threshold)
+                hits++;
         }
         return beats.Length == 0 ? 0 : hits / (double)beats.Length;
     }

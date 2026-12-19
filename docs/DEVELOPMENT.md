@@ -25,6 +25,14 @@ $env:NUGET_PACKAGES = "D:/packages/nuget"
 dotnet restore --source $env:NUGET_PACKAGES -p:NuGetAudit=false
 ```
 
+**Linux** (verified on CachyOS with the .NET 11 SDK, 2026-12-17): `tools/run-linux.sh [song or .osu]` builds a
+linux-x64 copy into `artifacts/linux` and starts it, opening the file if one is given; the projects stay net10.0 and
+`DOTNET_ROLL_FORWARD=Major` lets a newer runtime run them. The NuGet packages already carry the Linux BASS, ONNX
+Runtime and Skia libraries; ffmpeg/ffprobe come from PATH. `timing-eval` builds the same way with `-r linux-x64`;
+copy the song lists with `G:\` turned into the mount point and backslashes into slashes (paths are case-sensitive).
+On Linux `FileSafetyTests.FailedAtomicReplacementLeavesTheTargetAndBackupIntact` fails: it relies on Windows refusing
+to replace a file another handle has open.
+
 Do not add packages for a local fix. Keep `UsedAvaloniaProducts` empty in the App project: the optional
 Avalonia statistics task writes outside the workspace. Dates and numeric text use `InvariantCulture`.
 

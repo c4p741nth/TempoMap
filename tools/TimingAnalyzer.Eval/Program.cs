@@ -11,6 +11,8 @@ using TimingAnalyzer.Eval;
 var inv = CultureInfo.InvariantCulture;
 CultureInfo.DefaultThreadCurrentCulture = inv;
 CultureInfo.CurrentCulture = inv;
+if (args.Length == 2 && args[0] == "project-check")
+    return ProjectRegression.Run(args[1]);
 string repo = FindRepo();
 string cache = Path.Combine(repo, ".eval-cache");
 const double RampSectionMs = 6000; // A reference section shorter than this counts as a ramp step (docs/PHASE2-STATUS.md M4).
@@ -22,28 +24,52 @@ double Opt(string key, double fallback) => overrides.TryGetValue(key, out double
 var defaults = new TimingAnalyzer.Core.MultiBpmOptions();
 var multiOptions = defaults with
 {
-    SectionPenalty = Opt("penalty", defaults.SectionPenalty), BeatTightness = Opt("tight", defaults.BeatTightness),
-    TempoChangeCost = Opt("change", defaults.TempoChangeCost), WindowMs = Opt("window", defaults.WindowMs),
-    HopMs = Opt("hop", defaults.HopMs), OctaveRange = Opt("octave", defaults.OctaveRange), RefineMs = Opt("refine", defaults.RefineMs),
-    MinSectionBeats = (int)Opt("minbeats", defaults.MinSectionBeats), IntervalOutlier = Opt("outlier", defaults.IntervalOutlier),
-    SnapDriftMs = Opt("snap", defaults.SnapDriftMs), MergeMs = Opt("merge", defaults.MergeMs),
-    SupportRatio = Opt("support", defaults.SupportRatio), LongSectionMs = Opt("long", defaults.LongSectionMs),
-    FoldSearch = Opt("fold", defaults.FoldSearch), ContinuityShare = Opt("continuity", defaults.ContinuityShare),
-    WeakSupport = Opt("weak", defaults.WeakSupport), InheritRatio = Opt("inherit", defaults.InheritRatio),
-    JointTracker = Opt("joint", defaults.JointTracker ? 1 : 0) != 0, TempoContinuity = Opt("cont", defaults.TempoContinuity),
-    TempoPrior = Opt("prior", defaults.TempoPrior), MaxStepChange = Opt("step", defaults.MaxStepChange),
-    JumpCost = Opt("jump", defaults.JumpCost), JointRange = Opt("jrange", defaults.JointRange),
-    FreeTempo = Opt("free", defaults.FreeTempo ? 1 : 0) != 0, DriftMs = Opt("drift", defaults.DriftMs),
-    DriftBeats = (int)Opt("dbeats", defaults.DriftBeats), DriftMaxChange = Opt("dchange", defaults.DriftMaxChange),
-    DriftFoldRatio = Opt("dfold", defaults.DriftFoldRatio), DriftContinuity = Opt("dcont", defaults.DriftContinuity),
-    Ramps = Opt("ramps", defaults.Ramps ? 1 : 0) != 0, RampMinChange = Opt("rchange", defaults.RampMinChange),
-    RampGoodRatio = Opt("rgood", defaults.RampGoodRatio), RampMinGapBeats = Opt("rgap", defaults.RampMinGapBeats),
-    RampMaxMs = Opt("rmax", defaults.RampMaxMs), RampSlack = Opt("rslack", defaults.RampSlack), RampLandMs = Opt("rland", defaults.RampLandMs),
-    RampStepPenalty = Opt("rpen", defaults.RampStepPenalty), RampMargin = Opt("rmargin", defaults.RampMargin),
-    RampLinePenalty = Opt("rline", defaults.RampLinePenalty), WholeBpmDriftMs = Opt("whole", defaults.WholeBpmDriftMs),
-    HalfTempoMaxBpm = Opt("hmax", defaults.HalfTempoMaxBpm), HalfTempoRatio = Opt("hratio", defaults.HalfTempoRatio),
-    ThirdBeatMaxBpm = Opt("tmax", defaults.ThirdBeatMaxBpm), ThirdBeatRatio = Opt("tratio", defaults.ThirdBeatRatio),
-    TripletRatio = Opt("trip", defaults.TripletRatio), TripletMinBpm = Opt("tripmin", defaults.TripletMinBpm),
+    SectionPenalty = Opt("penalty", defaults.SectionPenalty),
+    BeatTightness = Opt("tight", defaults.BeatTightness),
+    TempoChangeCost = Opt("change", defaults.TempoChangeCost),
+    WindowMs = Opt("window", defaults.WindowMs),
+    HopMs = Opt("hop", defaults.HopMs),
+    OctaveRange = Opt("octave", defaults.OctaveRange),
+    RefineMs = Opt("refine", defaults.RefineMs),
+    MinSectionBeats = (int)Opt("minbeats", defaults.MinSectionBeats),
+    IntervalOutlier = Opt("outlier", defaults.IntervalOutlier),
+    SnapDriftMs = Opt("snap", defaults.SnapDriftMs),
+    MergeMs = Opt("merge", defaults.MergeMs),
+    SupportRatio = Opt("support", defaults.SupportRatio),
+    LongSectionMs = Opt("long", defaults.LongSectionMs),
+    FoldSearch = Opt("fold", defaults.FoldSearch),
+    ContinuityShare = Opt("continuity", defaults.ContinuityShare),
+    WeakSupport = Opt("weak", defaults.WeakSupport),
+    InheritRatio = Opt("inherit", defaults.InheritRatio),
+    JointTracker = Opt("joint", defaults.JointTracker ? 1 : 0) != 0,
+    TempoContinuity = Opt("cont", defaults.TempoContinuity),
+    TempoPrior = Opt("prior", defaults.TempoPrior),
+    MaxStepChange = Opt("step", defaults.MaxStepChange),
+    JumpCost = Opt("jump", defaults.JumpCost),
+    JointRange = Opt("jrange", defaults.JointRange),
+    FreeTempo = Opt("free", defaults.FreeTempo ? 1 : 0) != 0,
+    DriftMs = Opt("drift", defaults.DriftMs),
+    DriftBeats = (int)Opt("dbeats", defaults.DriftBeats),
+    DriftMaxChange = Opt("dchange", defaults.DriftMaxChange),
+    DriftFoldRatio = Opt("dfold", defaults.DriftFoldRatio),
+    DriftContinuity = Opt("dcont", defaults.DriftContinuity),
+    Ramps = Opt("ramps", defaults.Ramps ? 1 : 0) != 0,
+    RampMinChange = Opt("rchange", defaults.RampMinChange),
+    RampGoodRatio = Opt("rgood", defaults.RampGoodRatio),
+    RampMinGapBeats = Opt("rgap", defaults.RampMinGapBeats),
+    RampMaxMs = Opt("rmax", defaults.RampMaxMs),
+    RampSlack = Opt("rslack", defaults.RampSlack),
+    RampLandMs = Opt("rland", defaults.RampLandMs),
+    RampStepPenalty = Opt("rpen", defaults.RampStepPenalty),
+    RampMargin = Opt("rmargin", defaults.RampMargin),
+    RampLinePenalty = Opt("rline", defaults.RampLinePenalty),
+    WholeBpmDriftMs = Opt("whole", defaults.WholeBpmDriftMs),
+    HalfTempoMaxBpm = Opt("hmax", defaults.HalfTempoMaxBpm),
+    HalfTempoRatio = Opt("hratio", defaults.HalfTempoRatio),
+    ThirdBeatMaxBpm = Opt("tmax", defaults.ThirdBeatMaxBpm),
+    ThirdBeatRatio = Opt("tratio", defaults.ThirdBeatRatio),
+    TripletRatio = Opt("trip", defaults.TripletRatio),
+    TripletMinBpm = Opt("tripmin", defaults.TripletMinBpm),
     // rshort=2 allows 2-beat ramp steps, rshort=1 also 1-beat ones (default: the library's list).
     RampStepBeats = Opt("rshort", 0) switch { 2 => [2, 4, 6, 8, 12, 16], 1 => [1, 2, 3, 4, 6, 8, 12, 16], _ => defaults.RampStepBeats },
 };
@@ -58,7 +84,8 @@ IReadOnlyList<TimingPoint> RunAlgorithm(ITimingAlgorithm algorithm, EvalSong son
     : new MultiAlgorithm(multiOptions with
     {
         ExternalBeats = EnvelopeCache.ExternalBeats(song.Audio, cache) ?? throw new FileNotFoundException("no outside beats for " + song.Name),
-        ExternalLagMs = Opt("lag", 0), ExternalToOctave = Opt("extoct", 0) != 0,
+        ExternalLagMs = Opt("lag", 0),
+        ExternalToOctave = Opt("extoct", 0) != 0,
     }, algorithm.Name).Run(envelope, duration);
 var algorithms = new Dictionary<string, Func<ITimingAlgorithm>>(StringComparer.OrdinalIgnoreCase)
 {
@@ -70,8 +97,10 @@ var algorithms = new Dictionary<string, Func<ITimingAlgorithm>>(StringComparer.O
     ["grouped4"] = () => new GroupedAlgorithm(multiOptions, 4),
     ["grouped8"] = () => new GroupedAlgorithm(multiOptions, 8),
     ["drift1"] = () => new DriftAlgorithm(multiOptions, 1),
-    ["drift4"] = () => new DriftAlgorithm(multiOptions, 4), ["drift8"] = () => new DriftAlgorithm(multiOptions, 8),
-    ["drift16"] = () => new DriftAlgorithm(multiOptions, 16), ["drift32"] = () => new DriftAlgorithm(multiOptions, 32),
+    ["drift4"] = () => new DriftAlgorithm(multiOptions, 4),
+    ["drift8"] = () => new DriftAlgorithm(multiOptions, 8),
+    ["drift16"] = () => new DriftAlgorithm(multiOptions, 16),
+    ["drift32"] = () => new DriftAlgorithm(multiOptions, 32),
     ["multi"] = () => new MultiAlgorithm(multiOptions, "multi " + string.Join(" ", overrides.Select(p => p.Key + "=" + p.Value.ToString(inv)))),
     ["octave"] = () => new OctaveAlgorithm(multiOptions, Opt("omargin", TimingAnalyzer.Core.OctaveSelector.Margin)),
     ["modeloct"] = () => new ModelOctaveAlgorithm(multiOptions, () => null),
@@ -232,7 +261,7 @@ if (args.Length >= 3 && args[0] == "show")
     if (predicted.Count > 0)
     {
         var score = GridAgreement.Score(reference, predicted, duration);
-        Console.WriteLine($"F10 {score.F10:0.000}  aligned {score.AlignedF10:0.000}  shift {score.ShiftMs:0.0}  median {score.MedianMs:0.0}  p90 {score.P90Ms:0.0}");
+        Console.WriteLine($"F10 {score.F10:0.000}  aligned {score.AlignedF10:0.000}  beat {score.BeatF10:0.000}  alignedBeat {score.AlignedBeatF10:0.000}  shift {score.ShiftMs:0.0}  median {score.MedianMs:0.0}  p90 {score.P90Ms:0.0}");
     }
     return 0;
 }
@@ -365,7 +394,7 @@ if (args.Length >= 2 && args[0] == "wobble")
         {
             var decoded = TimingAnalyzer.Audio.AudioDecoder.Read(song.Audio);
             var (envelope, _) = EnvelopeCache.Get(song.Audio, cache);
-            var (_, beats) = TimingAnalyzer.Core.MultiBpmAnalyzer.AnalyzeWithBeats(envelope, multiOptions);
+            var (_, beats, _) = TimingAnalyzer.Core.MultiBpmAnalyzer.AnalyzeWithBeats(envelope, multiOptions);
             var w = TimingAnalyzer.Core.DrumWobble.Measure(decoded.Mono, decoded.Rate, beats);
             lines.Add((song, $"{(w is null ? "     -" : w.MedianMs.ToString("0.00", inv).PadLeft(6))} {w?.Triples ?? 0,6} {(w?.SuggestsLiveDrums == true ? "HINT" : "    ")}  {song.Name}"));
         }
@@ -739,7 +768,7 @@ if (args.Length >= 2 && args[0] == "range-section")
     }
     return 0;
 }
-if (args.Length >= 2 && args[0] is "edge-lag" or "phase" or "bar-start" or "octave-beat" or "normal-variants" or "auto-time")
+if (args.Length >= 2 && args[0] is "edge-lag" or "phase" or "bar-start" or "octave-beat" or "normal-variants" or "auto-time" or "modes" or "line-position" or "sections-on-bar" or "unmerged-patches" or "drift-check")
 {
     // The measurements behind docs/PHASE1-STATUS.md E43-E44 (AutoTimeChecks.cs): timing-eval <check> <songs.tsv>...
     var lists = args.Skip(1).ToList();
@@ -750,6 +779,11 @@ if (args.Length >= 2 && args[0] is "edge-lag" or "phase" or "bar-start" or "octa
         "bar-start" => AutoTimeChecks.BarStartCheck(lists, cache),
         "octave-beat" => AutoTimeChecks.OctaveBeat(lists, cache),
         "auto-time" => AutoTimeChecks.AutoTime(lists),
+        "modes" => AutoTimeChecks.Modes(lists),
+        "line-position" => AutoTimeChecks.LinePosition(lists),
+        "sections-on-bar" => AutoTimeChecks.SectionsOnBar(lists),
+        "unmerged-patches" => AutoTimeChecks.UnmergedPatches(lists),
+        "drift-check" => DriftCheck.Run(lists),
         _ => AutoTimeChecks.NormalVariants(lists),
     };
 }
@@ -780,13 +814,13 @@ if (args.Length >= 2 && args[0] == "run")
         catch (Exception ex) { rows.Add((song, null, 0, 0, ex.GetType().Name + ": " + ex.Message)); }
     });
     Console.WriteLine($"algorithm {algorithm.Name}, {songs.Count} songs");
-    Console.WriteLine("set split  F10   rec10  prec10 half10  med ms  p90 ms  shift  alnF10  reds ref/pred  song");
+    Console.WriteLine("set split  F10   rec10  prec10 half10  med ms  p90 ms  shift  alnF10   beat alnBeat  reds ref/pred  song");
     foreach (var r in rows.OrderBy(r => r.Song.Set).ThenBy(r => r.Song.Split).ThenBy(r => r.Song.Name, StringComparer.Ordinal))
     {
         string name = r.Song.Name.Length > 58 ? r.Song.Name[..58] : r.Song.Name;
         Console.WriteLine(r.Score is { } s
-            ? $"{r.Song.Set,-3} {r.Song.Split,-5} {s.F10,5:0.000} {s.Within10,6:0.000} {s.Precision10,6:0.000} {s.HalfTempoWithin10,6:0.000} {s.MedianMs,7:0.0} {s.P90Ms,7:0.0} {s.ShiftMs,6:0.0} {s.AlignedF10,6:0.000}  {r.Reference,5}/{r.Predicted,-5}  {name}"
-            : $"{r.Song.Set,-3} {r.Song.Split,-5} {"-",5} {"",6} {"",6} {"",6} {"",7} {"",7} {"",6} {"",6}  {r.Reference,5}/{r.Predicted,-5}  {name}  ({r.Error})");
+            ? $"{r.Song.Set,-3} {r.Song.Split,-5} {s.F10,5:0.000} {s.Within10,6:0.000} {s.Precision10,6:0.000} {s.HalfTempoWithin10,6:0.000} {s.MedianMs,7:0.0} {s.P90Ms,7:0.0} {s.ShiftMs,6:0.0} {s.AlignedF10,6:0.000} {s.BeatF10,6:0.000} {s.AlignedBeatF10,7:0.000}  {r.Reference,5}/{r.Predicted,-5}  {name}"
+            : $"{r.Song.Set,-3} {r.Song.Split,-5} {"-",5} {"",6} {"",6} {"",6} {"",7} {"",7} {"",6} {"",6} {"",6} {"",7}  {r.Reference,5}/{r.Predicted,-5}  {name}  ({r.Error})");
     }
     Console.WriteLine();
     Console.WriteLine("summary (failed songs count as F10 = 0)");
@@ -798,6 +832,7 @@ if (args.Length >= 2 && args[0] == "run")
         double medianOfMedians = scored.Length == 0 ? double.NaN : scored.Select(s => s.MedianMs).Order().ElementAt(scored.Length / 2);
         int rampBeats = g.Sum(r => ramps.TryGetValue(r.Song, out var v) ? v.Beats : 0), rampHits = g.Sum(r => ramps.TryGetValue(r.Song, out var v) ? v.Hits : 0);
         Console.WriteLine($"  {g.Key.Set} {g.Key.Split,-5} n={g.Count(),3}  mean F10 {f.Average():0.000}  aligned {aligned.Average():0.000}  " +
+            $"beat {g.Average(r => r.Score?.BeatF10 ?? 0):0.000}  alignedBeat {g.Average(r => r.Score?.AlignedBeatF10 ?? 0):0.000}  " +
             $"F10>=0.9 {f.Count(x => x >= 0.9),3}  aligned>=0.9 {aligned.Count(x => x >= 0.9),3}  median med {medianOfMedians:0.0} ms  " +
             $"one red line {g.Count(r => r.Predicted == 1),3}  failed {g.Count(r => r.Score is null)}  " +
             $"ramp10 {(rampBeats == 0 ? "-" : (rampHits / (double)rampBeats).ToString("0.000", inv))} ({rampHits}/{rampBeats})");

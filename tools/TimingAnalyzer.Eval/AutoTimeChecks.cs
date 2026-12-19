@@ -337,4 +337,208 @@ public static class AutoTimeChecks
         }
         return 0;
     }
+    /// <summary>
+    /// Compare modes (docs/PHASE1-STATUS.md E62): every Auto-time mode per song with its estimate known without the answer
+    /// (<see cref="CoreTiming.ModelAgreement"/>) beside its aligned F10 against the map; is the best-estimated mode a good pick?
+    /// </summary>
+    public static int Modes(IEnumerable<string> lists)
+    {
+        var rows = new ConcurrentBag<(EvalSong Song, (string Mode, double Est, double True, int Lines)[] Modes)>();
+        Parallel.ForEach(Songs(lists), new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) }, song =>
+        {
+            try
+            {
+                var reference = BeatGrid.Sort(OsuFile.Load(song.Reference).RedLines);
+                var decoded = AudioDecoder.Read(song.Audio);
+                var audio = AudioContent.Create(decoded.Mono, (int)decoded.Rate);
+                using var core = new CoreTiming { AlignToEdge = false, StartOnBar = false };
+                var modes = core.CompareModes(audio, EditorViewModel.DriftBeatChoices).Where(c => c.Agreement is not null)
+                    .Select(c => (c.Mode, c.Agreement!.Value, GridAgreement.Score(reference, MultiTimingProposal.FromDetection(c.Detection).Sections, audio.DurationMs).AlignedF10,
+                        c.Detection.Sections.Count)).ToArray();
+                if (modes.Any(m => m.Mode == EditorViewModel.NormalMode)) rows.Add((song, modes));
+            }
+            catch (Exception ex) when (ex is IOException or FormatException or ArgumentException or InvalidOperationException) { }
+        });
+        if (rows.IsEmpty) { Console.Error.WriteLine("No song had both a map and a Normal estimate (is Models/beatnet.onnx there?)."); return 1; }
+        // Every answer, for analysis beyond the summary below.
+        File.WriteAllLines("modes-rows.tsv", rows.SelectMany(r => r.Modes.Select(m => F($"{r.Song.Set}\t{r.Song.Split}\t{r.Song.Name}\t{m.Mode}\t{m.Est:0.0000}\t{m.True:0.0000}\t{m.Lines}"))));
+        var names = rows.SelectMany(r => r.Modes.Select(m => m.Mode)).Distinct().OrderBy(m => m == EditorViewModel.NormalMode ? 0 : m == EditorViewModel.BeatModelMode ? 1 : 2)
+            .ThenBy(m => m.Length).ThenBy(m => m, StringComparer.Ordinal).ToList();
+        double TrueOf((string Mode, double Est, double True, int Lines)[] modes, string name) => modes.First(m => m.Mode == name).True;
+        // A mode that gave no answer on a song is left out of that mode's mean (n per mode is printed below).
+        string MeanOf(IEnumerable<(EvalSong Song, (string Mode, double Est, double True, int Lines)[] Modes)> set, string name) =>
+            set.Where(r => r.Modes.Any(m => m.Mode == name)).Select(r => TrueOf(r.Modes, name)).DefaultIfEmpty(double.NaN).Average() is var v && double.IsNaN(v) ? "-" : v.ToString("0.000", Inv);
+        double Normal((EvalSong Song, (string Mode, double Est, double True, int Lines)[] Modes) r) => TrueOf(r.Modes, EditorViewModel.NormalMode);
+        double Pick((EvalSong Song, (string Mode, double Est, double True, int Lines)[] Modes) r) => r.Modes.MaxBy(m => m.Est).True;
+        Console.WriteLine("aligned F10 against the maps; pick = the mode with the highest estimate; best = the best mode in hindsight");
+        Console.WriteLine("set split   n   " + string.Join(" ", names.Select(n => n.Replace("Drift ", "D").Replace(" beats", "").Replace(" beat", "").PadLeft(10))) + "       pick       best");
+        foreach (var g in rows.GroupBy(r => (r.Song.Set, r.Song.Split)).OrderBy(g => g.Key.Set).ThenBy(g => g.Key.Split))
+            Console.WriteLine(F($"{g.Key.Set,-3} {g.Key.Split,-5} {g.Count(),3}   ") + string.Join(" ", names.Select(n => MeanOf(g, n).PadLeft(10))) +
+                F($" {g.Average(Pick),10:0.000} {g.Average(r => r.Modes.Max(m => m.True)),10:0.000}"));
+        var pairs = rows.SelectMany(r => r.Modes).ToList();
+        Console.WriteLine(F($"{rows.Count} songs, {pairs.Count} answers: correlation of estimate and aligned F10 {Correlation(pairs.Select(p => p.Est).ToList(), pairs.Select(p => p.True).ToList()):0.000}"));
+        foreach (string n in names)
+        {
+            var m = pairs.Where(p => p.Mode == n).ToList();
+            Console.WriteLine(F($"  {n,-15} n {m.Count,3}  mean estimate {m.Average(p => p.Est):0.000}  mean aligned {m.Average(p => p.True):0.000}  mean |estimate - aligned| {m.Average(p => Math.Abs(p.Est - p.True)):0.000}  correlation {Correlation(m.Select(p => p.Est).ToList(), m.Select(p => p.True).ToList()):0.000}  picked {rows.Count(r => r.Modes.MaxBy(x => x.Est).Mode == n),3}"));
+        }
+        Console.WriteLine(F($"the pick is the hindsight best (within 0.02) on {rows.Count(r => Pick(r) >= r.Modes.Max(m => m.True) - 0.02)} of {rows.Count} songs; against Normal: {rows.Count(r => Pick(r) > Normal(r) + 0.02)} better, {rows.Count(r => Pick(r) < Normal(r) - 0.02)} worse by more than 0.02"));
+        foreach (var r in rows.OrderBy(r => Pick(r) - Normal(r)).Take(8).Concat(rows.OrderByDescending(r => Pick(r) - Normal(r)).Take(8)))
+            Console.WriteLine(F($"     {r.Song.Set} {r.Song.Split} Normal {Normal(r):0.000} -> {r.Modes.MaxBy(m => m.Est).Mode} {Pick(r):0.000} (estimate {r.Modes.MaxBy(m => m.Est).Est:0.000}; Normal's {r.Modes.First(m => m.Mode == EditorViewModel.NormalMode).Est:0.000})  {r.Song.Name}"));
+        return 0;
+    }
+
+    private static double Correlation(IReadOnlyList<double> x, IReadOnlyList<double> y)
+    {
+        double mx = x.Average(), my = y.Average();
+        double sxy = x.Zip(y, (a, b) => (a - mx) * (b - my)).Sum(), sxx = x.Sum(a => (a - mx) * (a - mx)), syy = y.Sum(b => (b - my) * (b - my));
+        return sxx == 0 || syy == 0 ? double.NaN : sxy / Math.Sqrt(sxx * syy);
+    }
+    /// <summary>
+    /// Where Normal puts the red line of each tempo change in the map (docs/PHASE1-STATUS.md E62): a reference line whose BPM
+    /// differs from the line before by more than 0.5 %, against the nearest Normal line at that BPM (within 1 %) after the
+    /// song's constant shift: on it (10 ms), whole beats early or late, or no line at that BPM within 4 beats. Aligned F10
+    /// does not see a line one beat early in a gap, but the bar lines of the whole section move with it.
+    /// </summary>
+    public static int LinePosition(IEnumerable<string> lists, Func<CoreTiming, AudioContent, IReadOnlyList<TimingPoint>>? detect = null)
+    {
+        detect ??= (core, audio) => core.DetectMulti(audio).Sections;
+        var rows = new ConcurrentBag<(EvalSong Song, int[] Counts, double Aligned)>();
+        Parallel.ForEach(Songs(lists), new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) }, song =>
+        {
+            try
+            {
+                var reference = BeatGrid.Sort(OsuFile.Load(song.Reference).RedLines);
+                var decoded = AudioDecoder.Read(song.Audio);
+                var audio = AudioContent.Create(decoded.Mono, (int)decoded.Rate);
+                using var core = new CoreTiming { AlignToEdge = false, StartOnBar = false };
+                var predicted = BeatGrid.Sort(detect(core, audio));
+                if (predicted.Length == 0) return;
+                var score = GridAgreement.Score(reference, predicted, audio.DurationMs);
+                rows.Add((song, LineOffsets(reference, predicted, score.ShiftMs), score.AlignedF10));
+            }
+            catch (Exception ex) when (ex is IOException or FormatException or ArgumentException or InvalidOperationException) { }
+        });
+        string[] labels = ["on it", "1 early", "1 late", "2-4 off", "missing"];
+        Console.WriteLine("set split   n  changes   " + string.Join("  ", labels.Select(l => l.PadLeft(8))) + "   aligned F10");
+        foreach (var g in rows.GroupBy(r => (r.Song.Set, r.Song.Split)).OrderBy(g => g.Key.Set).ThenBy(g => g.Key.Split))
+        {
+            int[] c = Enumerable.Range(0, labels.Length).Select(i => g.Sum(r => r.Counts[i])).ToArray();
+            Console.WriteLine(F($"{g.Key.Set,-3} {g.Key.Split,-5} {g.Count(),3} {c.Sum(),8}   ") + string.Join("  ", c.Select(x => F($"{x,8}"))) + F($"   {g.Average(r => r.Aligned):0.000}"));
+        }
+        int[] all = Enumerable.Range(0, labels.Length).Select(i => rows.Sum(r => r.Counts[i])).ToArray();
+        Console.WriteLine(F($"all {rows.Count} songs, {all.Sum()} tempo changes: ") + string.Join(", ", labels.Select((l, i) => F($"{l} {all[i]} ({100.0 * all[i] / Math.Max(1, all.Sum()):0.0} %)"))));
+        return 0;
+    }
+
+    /// <summary>Counts of <see cref="LinePosition"/>'s classes for one song: on it, 1 beat early, 1 late, 2-4 beats off, missing.</summary>
+    internal static int[] LineOffsets(IReadOnlyList<TimingPoint> reference, IReadOnlyList<TimingPoint> predicted, double shiftMs)
+    {
+        var counts = new int[5];
+        for (int k = 1; k < reference.Count; k++)
+        {
+            var r = reference[k];
+            if (Math.Abs(r.Bpm / reference[k - 1].Bpm - 1) <= 0.005) continue;
+            double best = double.NaN;
+            foreach (var p in predicted)
+            {
+                if (Math.Abs(p.Bpm / r.Bpm - 1) > 0.01) continue;
+                double d = (p.Time - shiftMs - r.Time) / r.BeatLength;
+                // Only a line on a whole beat of the change (within 10 ms) counts; a nearer line half a beat off does not hide it.
+                if (Math.Abs(d) <= 4.5 && Math.Abs(d - Math.Round(d)) * r.BeatLength <= 10 && (double.IsNaN(best) || Math.Abs(d) < Math.Abs(best))) best = d;
+            }
+            double beats = Math.Round(best);
+            counts[double.IsNaN(best) ? 4 : beats == 0 ? 0 : beats == -1 ? 1 : beats == 1 ? 2 : 3]++;
+        }
+        return counts;
+    }
+    /// <summary>
+    /// Normal with and without <see cref="CoreTiming.SectionsOnBar"/> (docs/PHASE1-STATUS.md E64): aligned F10 per set and
+    /// where the red line of each of the maps' tempo changes sits (<see cref="LinePosition"/>'s classes).
+    /// </summary>
+    public static int SectionsOnBar(IEnumerable<string> lists)
+    {
+        var rows = new ConcurrentBag<(EvalSong Song, double[] Aligned, int[][] Counts, int[] Lines)>();
+        Parallel.ForEach(Songs(lists), new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) }, song =>
+        {
+            try
+            {
+                var reference = BeatGrid.Sort(OsuFile.Load(song.Reference).RedLines);
+                var decoded = AudioDecoder.Read(song.Audio);
+                var audio = AudioContent.Create(decoded.Mono, (int)decoded.Rate);
+                using var core = new CoreTiming { AlignToEdge = false, StartOnBar = false };
+                var aligned = new double[2]; var counts = new int[2][]; var lines = new int[2];
+                for (int v = 0; v < 2; v++)
+                {
+                    core.SectionsOnBar = v == 1;
+                    var predicted = BeatGrid.Sort(core.DetectMulti(audio).Sections);
+                    if (predicted.Length == 0) return;
+                    var score = GridAgreement.Score(reference, predicted, audio.DurationMs);
+                    aligned[v] = score.AlignedF10; counts[v] = LineOffsets(reference, predicted, score.ShiftMs); lines[v] = predicted.Length;
+                }
+                rows.Add((song, aligned, counts, lines));
+            }
+            catch (Exception ex) when (ex is IOException or FormatException or ArgumentException or InvalidOperationException) { }
+        });
+        Console.WriteLine("set split   n   aligned off -> on    on it / 1 early / 1 late / 2-4 off / missing: off -> on");
+        foreach (var g in rows.GroupBy(r => (r.Song.Set, r.Song.Split)).OrderBy(g => g.Key.Set).ThenBy(g => g.Key.Split))
+        {
+            string Counts(int v) => string.Join(" / ", Enumerable.Range(0, 5).Select(i => g.Sum(r => r.Counts[v][i]).ToString(Inv)));
+            Console.WriteLine(F($"{g.Key.Set,-3} {g.Key.Split,-5} {g.Count(),3}   {g.Average(r => r.Aligned[0]):0.0000} -> {g.Average(r => r.Aligned[1]):0.0000}    {Counts(0)} -> {Counts(1)}"));
+        }
+        var changed = rows.Where(r => !r.Counts[0].SequenceEqual(r.Counts[1]) || Math.Abs(r.Aligned[0] - r.Aligned[1]) > 1e-9).OrderBy(r => r.Aligned[1] - r.Aligned[0]).ToList();
+        Console.WriteLine(F($"{changed.Count} of {rows.Count} songs changed; red-line counts equal on every song: {rows.All(r => r.Lines[0] == r.Lines[1])}"));
+        foreach (var r in changed)
+            Console.WriteLine(F($"     {r.Song.Set} {r.Song.Split} aligned {r.Aligned[0]:0.000} -> {r.Aligned[1]:0.000}  on it {r.Counts[0][0]} -> {r.Counts[1][0]}, 1 off {r.Counts[0][1] + r.Counts[0][2]} -> {r.Counts[1][1] + r.Counts[1][2]}  {r.Song.Name}"));
+        return 0;
+    }
+    /// <summary>
+    /// Codex's proposal 1 (artifacts/codex-bpm/REPORT.md): put the analyzer's lines from before the merge passes
+    /// (<c>Diagnose().Unmerged</c>) in place of Normal's between two beats where both grids agree. Reports, on Normal's
+    /// multi-line answers, the hindsight ceiling (the best single patch per song by the map) and the patches the beat
+    /// head prefers (higher mean beat activation on the grid beats and a larger share of its peaks within 10 ms, in both
+    /// halves of the patch).
+    /// </summary>
+    public static int UnmergedPatches(IEnumerable<string> lists)
+    {
+        var rows = new ConcurrentBag<(EvalSong Song, int Lines, int Patches, double Normal, double Best, double Chosen, int ChosenCount, int ChosenGood)>();
+        Parallel.ForEach(Songs(lists), new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) }, song =>
+        {
+            try
+            {
+                var reference = BeatGrid.Sort(OsuFile.Load(song.Reference).RedLines);
+                var decoded = AudioDecoder.Read(song.Audio);
+                var audio = AudioContent.Create(decoded.Mono, (int)decoded.Rate);
+                using var core = new CoreTiming { AlignToEdge = false, StartOnBar = false, RestorePreMerge = false };
+                var normal = BeatGrid.Sort(core.DetectMulti(audio).Sections);
+                double end = audio.DurationMs;
+                double baseScore = GridAgreement.Score(reference, normal, end).AlignedF10;
+                using var model = BeatModel.TryLoad();
+                if (normal.Length < 2 || model is null) { rows.Add((song, normal.Length, 0, baseScore, baseScore, baseScore, 0, 0)); return; }
+                var unmerged = BeatGrid.Sort(MultiBpmAnalyzer.Diagnose(OnsetEnvelope.Compute(audio.Mono, audio.Rate)).Unmerged
+                    .Select(x => new TimingPoint(x.TimeMs, 60000 / x.Bpm)));
+                var beat = model.Activations(audio.Mono, audio.Rate).Beat;
+                var peaks = BeatModelTiming.Beats(beat);
+                var patches = PreMergeLines.Patches(normal, unmerged, end);
+                double best = baseScore, chosenScore = baseScore; int chosenGood = 0;
+                var chosen = new List<(double L, double R, TimingPoint[] Grid)>();
+                foreach (var (l, r, grid) in patches)
+                {
+                    double score = GridAgreement.Score(reference, grid, end).AlignedF10;
+                    best = Math.Max(best, score);
+if (PreMergeLines.Prefers(normal, grid, l, r, beat, peaks)) { chosen.Add((l, r, grid)); if (score > baseScore) chosenGood++; }
+                }
+                if (chosen.Count > 0) chosenScore = GridAgreement.Score(reference, PreMergeLines.Restore(normal, unmerged, end, beat, peaks), end).AlignedF10;
+                rows.Add((song, normal.Length, patches.Count, baseScore, best, chosenScore, chosen.Count, chosenGood));
+            }
+            catch (Exception ex) when (ex is IOException or FormatException or ArgumentException or InvalidOperationException) { }
+        });
+        Console.WriteLine("set split   n multi patches   Normal   ceiling   beat-head choice (patches, of them better by the map)");
+        foreach (var g in rows.GroupBy(r => (r.Song.Set, r.Song.Split)).OrderBy(g => g.Key.Set).ThenBy(g => g.Key.Split))
+            Console.WriteLine(F($"{g.Key.Set,-3} {g.Key.Split,-5} {g.Count(),3} {g.Count(r => r.Lines >= 2),5} {g.Sum(r => r.Patches),7}   {g.Average(r => r.Normal):0.0000}   {g.Average(r => r.Best):0.0000}    {g.Average(r => r.Chosen):0.0000} ({g.Sum(r => r.ChosenCount)}, {g.Sum(r => r.ChosenGood)})"));
+        foreach (var r in rows.Where(r => r.Best - r.Normal > 0.005 || Math.Abs(r.Chosen - r.Normal) > 1e-9).OrderByDescending(r => r.Best - r.Normal))
+            Console.WriteLine(F($"     {r.Song.Set} {r.Song.Split} Normal {r.Normal:0.000} ceiling {r.Best:0.000} chosen {r.Chosen:0.000} ({r.ChosenCount})  {r.Song.Name}"));
+        return 0;
+    }
+
 }

@@ -87,7 +87,7 @@ public static class SectionCheck
     }
 
     // ±2 ms triangle smoothing at osu! time (envelope index − PeakToOsuMs), so a 1-2 ms phase error still finds the peak.
-    private static double[] Smooth(double[] d)
+    internal static double[] Smooth(double[] d)
     {
         var s = new double[d.Length];
         for (int j = 2; j + 2 < d.Length; j++) s[j] = (d[j - 2] + 2 * d[j - 1] + 3 * d[j] + 2 * d[j + 1] + d[j + 2]) / 9;
@@ -96,7 +96,7 @@ public static class SectionCheck
 
     private static int Index(double osuMs) => (int)Math.Round(osuMs + MultiBpmAnalyzer.PeakToOsuMs);
 
-    private static (double Mean, double Sd) Stats(double[] s, double a, double b)
+    internal static (double Mean, double Sd) Stats(double[] s, double a, double b)
     {
         int lo = Math.Clamp(Index(a), 0, s.Length), hi = Math.Clamp(Index(b), lo, s.Length);
         if (hi - lo < 2) return (0, 0);
@@ -106,7 +106,7 @@ public static class SectionCheck
         return (mean, Math.Sqrt(Math.Max(0, sq / (hi - lo) - mean * mean)));
     }
 
-    private static double Mean(double[] s, double length, double phase, double a, double b)
+    internal static double Mean(double[] s, double length, double phase, double a, double b)
     {
         double sum = 0;
         int n = 0;

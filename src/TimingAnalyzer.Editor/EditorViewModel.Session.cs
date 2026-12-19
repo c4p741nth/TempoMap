@@ -77,7 +77,7 @@ public sealed partial class EditorViewModel
         Edits.Changed += TimingChanged;
         bookmarks = project.Bookmarks.OrderBy(b => b.TimeMs).ToArray();
         SelectedAutoMode = project.AutoMode;
-        Proposal = project.Proposal; MultiProposal = project.MultiProposal;
+        Proposal = project.Proposal; MultiProposal = project.MultiProposal; ModeCandidates = [];
         proposalBpmText = project.PendingBpm; LockedBpmText = project.LockedBpm;
         ProposalOffsetText = project.PendingOffset; TableTab = project.TableTab;
         span = Math.Clamp(project.SpanMs, 1, Math.Max(1, DurationMs));

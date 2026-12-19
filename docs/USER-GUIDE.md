@@ -13,11 +13,65 @@ the result. Edit either value and press **Apply**. Multiple-tempo proposals appl
 Applying a proposal asks before replacing red lines; green points are retained.
 
 Typing a BPM locks it, including when you type over a previous result and run Auto-time again.
-Only offset is fitted. Clear the BPM box to detect BPM automatically again.
+Projects remember this value. When the label reads **Locked BPM**, Auto-time fits only the
+offset. Clear the box and run **Auto-time** again to detect tempo changes.
 
-Use **Normal** for steady or multi-BPM songs. **Drift** modes suit recordings whose tempo moves gradually:
-they fit a continuous grid with red lines at the chosen beat interval. Review the waveform and listen before applying.
-The detector can choose half/double tempo or miss short/quiet transitions; hand editing and section tools help.
+**Normal + alternatives** is the default. Start with **Normal** and listen across a tempo
+change. If the clicks miss the beat, use the list beside **Apply** to try a different grid.
+Switching sets only changes the preview. Confirm **Apply** to replace the red lines.
+
+The list shows up to five distinct sets, including Normal. **Smooth** follows gradual changes,
+**Live** follows individual drum hits, **Flexible** adjusts the length of each section to fit
+the hits, and **Pulse** uses the beat model directly. Similar grids are hidden. If Normal
+is unavailable, the first choice is the remaining grid with the highest model match.
+
+**Model match** measures how closely beats across the song match the model within 10 ms after
+allowing one constant time shift. Short tempo changes and the exact placement of red lines can
+differ from an osu! map even with a high score. Pulse loses nine percentage points because
+it uses the same beats for detection and scoring. If it adds many more red lines than Normal,
+its whole-song score loses up to nine more points.
+
+**Changes** shows model agreement for the four beats on each side of tempo changes of at least
+1% found by Normal. All modes use the same windows. Overlapping beats count once. The estimate
+is hidden when fewer than four model beats fall in those windows. It cannot flag a change that
+Normal missed entirely. Only the first nine-point adjustment applies to Changes.
+
+If a grid misses at least eight consecutive steady model beats by over an eighth of a beat
+and over 15 ms, Auto-time also checks Changes. When Changes is at most 50% and lower
+than model match, the whole-song score loses up to five points. A brief offset or a
+missing Changes estimate does not trigger this adjustment.
+
+Use **Normal** for steady or multi-BPM songs. It analyzes the audio and uses a local beat
+model when available. Saving a project does not train the model. Normal rechecks weak
+interior sections of at least 12 seconds on their own. It can keep a slower tempo at half
+or three quarters of the original if both halves and both transitions support the change.
+On multi-tempo songs it also checks which beats carry the pulse in fast sections. It can
+follow repeated slowdowns, short double-time passages and subdivisions below 60 BPM
+when the audio supports a path back to a steady grid.
+It can recover long, evenly spaced steps and fit a fractional BPM change on each beat
+between steady sections. Adjacent short steps can share a line if the inner beat stays close.
+If a fast single tempo hides a short change, Normal checks whether the beats before and
+after it support a slower pulse with a different tempo in between.
+
+**Hits** measures the share of clear drum attacks within 10 ms of the preview, with no
+offset removed. At least 24 attacks are required. This covers the detected attacks only.
+When model match is high but Hits is low, check the offset. If live drums drift away from
+a single tempo, try **Live** and listen near the beginning, middle and end.
+
+In a dense mix, Normal can follow a repeating kick sound when the steady grid drifts.
+Choose **Steady** to hear the original single tempo. **Kick hits** counts the detected
+kicks within 10 ms of a beat or half beat. Normal used those same kicks to fit the grid.
+Check passages without kicks by ear, even when the score is high.
+
+With waveform alignment enabled, Normal checks for a consistent offset in both halves.
+If the model also strongly supports the rhythm, Normal adjusts the grid and offers
+**Before shift** to compare. Otherwise **On hits** can offer the adjustment as a backup.
+Switching sets never changes your saved project.
+
+In **Timing tools**, use **Snap to onsets** to move selected lines to nearby attacks or
+**Fit offset** to align a section with its beats. If the clicks are twice as fast or slow,
+use **÷2** or **×2** under **Multiply BPM**. **Advanced** contains the section tools and
+the manual Auto-time modes. Choose **Normal + alternatives** there to restore the default.
 
 ## Navigate and listen
 
