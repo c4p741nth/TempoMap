@@ -1,8 +1,6 @@
 name: CI
 
-# Pull requests into develop/main build and test the merge result. PRs into main also check packaging and that the
-# version is new (a release needs a raised version: tools/bump-version.ps1).
-# There is no develop push run: an open develop -> main PR already covers that update. Nothing is published here.
+# Pull requests into main also build a preview. Only Release assigns a real version.
 on:
   pull_request:
     branches: [develop, main]
@@ -16,43 +14,22 @@ concurrency:
 
 jobs:
   version:
-    # Only the pull request that will release: its version must be new. Without this a merge into main with the old
-    # version builds nothing and says so only in a notice (release.yml), which is easy to miss.
-    if: github.event_name == 'pull_request' && github.base_ref == 'main'
+    # Keep the existing required check name. Preview versions never reserve a release tag.
+    if: github.base_ref == 'main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    env:
-      GH_TOKEN: ${{ github.token }}
+    outputs:
+      info: ${{ steps.preview.outputs.info }}
     steps:
       - uses: actions/checkout@v7
-
-      - name: Version is new
+      - name: Calculate preview version
+        id: preview
         shell: pwsh
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          [xml] $xml = Get-Content -Raw src/TimingAnalyzer.App/TimingAnalyzer.App.csproj
-          $info = $xml.SelectSingleNode('//InformationalVersion').InnerText.Trim()
-          $version = $xml.SelectSingleNode('//Version').InnerText.Trim()
-          $tag = "v$info"
-          $fix = "Run 'pwsh tools/bump-version.ps1' on develop and push the commit."
-          if ($info -notmatch '^(\d{4})(\d{2})(\d{2})\.(\d+)$') {
-            Write-Host "::error title=Version::InformationalVersion '$info' is not YYYYMMDD.n. $fix"
-            exit 1
-          }
-          $expected = '{0}.{1}.{2}.{3}' -f [int] $Matches[1], [int] $Matches[2], [int] $Matches[3], [int] $Matches[4]
-          if ($version -ne $expected) {
-            Write-Host "::error title=Version::Version '$version' does not match InformationalVersion '$info' (it should be '$expected'). $fix"
-            exit 1
-          }
-          # Same test as release.yml. This token only reads, so it sees published releases and tags but not a draft.
-          $known = @(gh release list --limit 200 --json tagName --jq '.[].tagName')
-          gh api "repos/$env:GITHUB_REPOSITORY/git/ref/tags/$tag" *> $null
-          $tagExists = ($LASTEXITCODE -eq 0)
-          if ($known -contains $tag -or $tagExists) {
-            Write-Host "::error title=Version already released::$tag already has a release or a tag, so merging this into main would release nothing. $fix"
-            exit 1
-          }
-          Write-Host "$tag is new."
-          exit 0
+          $preview = ./tools/bump-version.ps1 -PullRequest $env:PR_NUMBER
+          "info=$($preview.Info)" | Add-Content -LiteralPath $env:GITHUB_OUTPUT -Encoding utf8
 
   build-test:
     runs-on: windows-latest
@@ -63,6 +40,10 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
+
+      - name: Test release version calculation
+        shell: pwsh
+        run: ./tools/release/test-version.ps1
 
       - name: Restore
         run: dotnet restore
@@ -78,7 +59,7 @@ jobs:
   package:
     # Only the pull request that will release: the zip is built and kept as a workflow artifact for 7 days.
     if: github.event_name == 'pull_request' && github.base_ref == 'main'
-    needs: build-test
+    needs: [build-test, version]
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -91,7 +72,9 @@ jobs:
       - name: Package
         id: package
         shell: pwsh
-        run: ./tools/package-release.ps1 -OutputDirectory artifacts
+        env:
+          PREVIEW: ${{ needs.version.outputs.info }}
+        run: ./tools/package-release.ps1 -Info $env:PREVIEW -OutputDirectory artifacts
 
       - uses: actions/upload-artifact@v7
         with:

@@ -28,6 +28,9 @@ Status values: `todo`, `in-progress`, `done`, `blocked`.
 
 ## Last stop
 
+- 2026-12-19 · E110 on base cd57f0d. Automated release versions and kept manual publication.
+  Core passed 87/87. No changes to the port or its fixtures. See [E110 checks](PHASE1-STATUS.md#e110-checks).
+
 - 2026-12-18 · E109 on base cf316e2 with E108. Offset hints now require absolute timing evidence.
   Core passed 87/87. The single-tempo port and parity fixtures are unchanged.
   See [E109 checks](PHASE1-STATUS.md#e109-checks).

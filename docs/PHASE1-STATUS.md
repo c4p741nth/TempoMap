@@ -106,8 +106,22 @@ commit it with that task. A new run resumes from the first task that is not `don
 | E107 Variable tempo ramps | done | cf316e2 | Follow changes in acceleration and drum-led slowdowns. [Checks](#e107-checks) |
 | E108 Waveform edge previews | done | base cf316e2 | Compare Normal with waveform edge on and off in the Auto-time dropdown. [Checks](#e108-checks) |
 | E109 Absolute offset evidence | done | base cf316e2 | Compare sharp audio attacks before suggesting an offset. [Checks](#e109-checks) |
+| E110 Automatic release versions | done | base cd57f0d | Keep PR previews separate from dated drafts. [Checks](#e110-checks) |
 
 Status values: `todo`, `in-progress`, `done`, `blocked`.
+
+## E110 checks
+
+2026-12-19 · PR #16. Local builds show `dev`. Main PRs package a dated preview.
+Release allocates the first unused Bangkok-day number across tags and drafts, skips an existing
+commit and leaves publication and pre-release status to the maintainer. See [Release](RELEASE.md).
+
+Windows, SDK 10.0.405. Release build passed with zero warnings and errors. All 388 tests passed
+including the golden tests. Offline PowerShell version tests passed and rejected a UTC-only control.
+Checked EXE metadata, README and SHA-256 inside or alongside the dev, PR preview and dated ZIPs.
+Parsed both workflows and exercised version selection, pagination, duplicate commits, invalid
+responses and draft arguments using offline fixtures. Live CI, attestation and draft creation
+remain to be verified on GitHub.
 
 ## E109 checks
 
@@ -774,6 +788,9 @@ Synthetic checks covered smooth drift, steady beats, fixed delay, phase jumps, o
 Linux App and eval built. Core passed 46/46. Editor passed 276/277 with the known file-lock failure.
 
 ## Last stop
+
+- 2026-12-19 · E110 on base cd57f0d. [Release checks](#e110-checks) passed locally.
+  Verify the preview on the next main PR and the draft after merge.
 
 - 2026-12-18 · E109 on base cf316e2 with E108. Installed on Linux. See [offset evidence](#e109-checks).
   Next, record blind predictions on fresh audio before opening maps. See [evaluation plan](#next-independent-evaluation).
