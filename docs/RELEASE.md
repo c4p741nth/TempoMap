@@ -1,107 +1,79 @@
 # Branches, CI and releases
 
-How a change gets from a branch to a release on GitHub. The files behind it: `.github/workflows/ci.yml`,
-`.github/workflows/release.yml`, `.github/dependabot.yml`, `tools/bump-version.ps1`, `tools/package-release.ps1`,
-`tools/release/`.
+## Ship a change
 
-## The flow
+1. Open a pull request into `develop`. CI builds and tests the proposed merge on Windows with .NET 10.
+2. Open or update the `develop` → `main` pull request. Check **version**, **build-test** and **package**.
+   Download the preview ZIP and its SHA-256 from the CI run if you want to try the app before merging.
+3. Merge into `main`. Release calculates a version, builds and tests the merged commit, packages it and
+   creates a **draft** with the ZIP, checksum and release notes. There is no version commit or bot push.
+4. Open **Releases**, edit the draft, review its notes and try the attached ZIP. Leave **Set as a
+   pre-release** checked for a test build or clear it for a regular release. Check the latest-release
+   setting for a regular release. Press **Publish release** when ready.
 
+The preview is built from the proposed merge. Use the draft to test the exact files users will download.
+A new commit in `develop` updates an open main PR. CI runs on pull requests, avoiding a second build
+on every push to `develop`.
+
+## Versions
+
+| Build | About and EXE ProductVersion | ZIP name |
+| --- | --- | --- |
+| Local | `dev` | `TempoMap-dev-win-x64.zip` |
+| PR #16 into main | `20261219-preview.16` | `TempoMap-v20261219-preview.16-win-x64.zip` |
+| First release of that day | `20261219.0` | `TempoMap-v20261219.0-win-x64.zip` |
+
+The examples use 19 December 2026 in Bangkok (UTC+7, Gregorian calendar). The **version** check
+calculates a preview label once per PR run. It reserves no number. Preview artifacts expire after 7 days.
+
+On `main`, the serialized Release job reads all pages of repository tags and releases, including drafts.
+It skips a commit already targeted by a dated tag or release, even on a later day. Otherwise it picks the
+first unused `vYYYYMMDD.n` for the Bangkok date at calculation time, starting at zero. The draft targets
+the exact commit SHA. Opening a draft takes a number even before GitHub creates the tag. The release
+artifact is kept for 30 days. Public repositories also get a ZIP attestation.
+
+`tools/bump-version.ps1` calculates values in memory. It never edits the project. Without an inventory
+it assumes an empty day, so use the workflow for real allocations. `tools/package-release.ps1` derives
+the numeric .NET Version and InformationalVersion from one input and passes both to publish. For example,
+`20260102.3` gives `2026.1.2.3` and tag `v20260102.3`. Previews use revision zero with the PR number
+in the informational version. Local builds keep their development defaults.
+
+## Local checks
+
+With PowerShell 7 and the .NET 10 SDK, run these commands from the repository root.
+
+```powershell
+pwsh tools/release/test-version.ps1
+pwsh tools/package-release.ps1
+pwsh tools/package-release.ps1 -Info 20261219.0
 ```
-feature branch ──PR──▶ develop ──PR──▶ main ──(release.yml)──▶ draft pre-release ──(you press Publish)──▶ release
-```
 
-1. **Work on a branch, open a pull request into `develop`.** `ci.yml` builds and tests it (Windows runner, .NET 10).
-2. **Merge into `develop`.** No extra push CI runs. An open `develop` -> `main` pull request tests the updated merge result.
-3. **When `develop` is ready to release, bump the version in a commit on `develop`:** run `pwsh tools/bump-version.ps1`
-   (`-WhatIf` shows what it would do). It sets `Version` (`2026.10.23.0`) and `InformationalVersion` (`20261023.0`) in
-   `src/TimingAnalyzer.App/TimingAnalyzer.App.csproj` to today's date and the first number not yet used by a tag or a
-   release (`YYYYMMDD.n`, the n-th release that day; `Version` has no leading zeros), so the two always agree. The tag is
-   `v` + the InformationalVersion. The packaging script refuses a mismatch. Nothing bumps it for you on merge: the
-   check in step 4 is what stops a release that forgot.
-4. **Open a pull request from `develop` into `main`.** CI builds, tests and, for this pull request only, builds the
-   release zip too (kept as a workflow artifact for 7 days), so a packaging problem shows before the merge. The
-   **version** check fails the pull request if `v<InformationalVersion>` is already a release or a tag (or Version and
-   InformationalVersion disagree): run the script again and push.
-5. **Merge it.** `release.yml` runs on the push to `main`: it builds, tests, packages, attests the zip and creates a
-   **draft pre-release** `vYYYYMMDD.n` with the zip, its `.sha256` and notes (what it is, the SHA-256, how to verify it,
-   and the pull requests merged since the last release).
-6. **Open the draft under Releases, read it, try the zip if you want to, then press Publish** (untick *pre-release*
-   once it has been listened to). Nothing is public before that.
+The last command reproduces a version label when run at the matching commit. Local packaging
+writes to `artifacts/` by default and does not create a tag or contact GitHub. Self-contained publish
+requires the win-x64 runtime packs. The script removes debugging files and unused FFmpeg binaries,
+keeps ANGLE, includes README and LICENSE, checks required BASS and ONNX files and the EXE version,
+then writes the ZIP and its SHA-256. The Windows executable is unsigned.
 
-A push to `main` whose version already has a release, a draft or a tag builds nothing: the run only says
-"raise Version and InformationalVersion to release again". The version check on the pull request is there so that
-does not happen by surprise; the one thing it cannot see is a **draft** (a read-only token does not list drafts, and a
-draft has no tag yet), so publish or delete a draft before the next release of the same version.
+## Repository settings
 
-## Which checks run
+- Require pull requests into `develop` and `main`, require **CI / build-test** for both, and require
+  **CI / version** and **CI / package** for `main`. Block force pushes. The check names are unchanged.
+- Keep `main` as the default branch. CI uses read access. Only Release requests write access for drafts
+  and attestations. The manual Release trigger runs on `main` only.
+- The workflows use major version tags for actions. Dependabot checks for updates.
 
-| Event | Build and test | Package preview | Version check |
-| --- | --- | --- | --- |
-| PR into develop | Runs | Skipped | Skipped |
-| PR into main | Runs on the merge result | Runs after tests | Runs |
-| Push to develop | No CI run | No CI run | No CI run |
+## Troubleshooting
 
-The old configuration also ran CI on each develop push. With a develop -> main PR open, that produced both
-`build-test (push)` and `build-test (pull_request)` for the same update. The push trigger has been removed.
-Keep the main PR check: GitHub checks the proposed merge with main, not just the develop branch in isolation.
-See [GitHub's pull_request event documentation](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request).
+- If an inventory query fails, correct the access or service problem and rerun Release on `main`.
+  A failed lookup must never be interpreted as an unused version.
+- If a rerun reports an existing release, check the matching tag and draft, including the ZIP and
+  checksum. A partial upload may leave a draft. Inspect it before publishing. The workflow never
+  overwrites a release, deletes an asset or moves a tag.
+- If a published build needs a fix, merge the correction as a new commit for a new version.
+- For a NuGet advisory (`NU1901`–`NU1904`), review the affected dependency in `Directory.Packages.props`.
 
-Skipped jobs still appear as checks; `package (pull_request)` on a develop PR does not execute packaging.
-Dependabot config validation is a separate GitHub check. The number of check rows is not the number of builds.
-The separate Release workflow still validates and packages the actual main commit before creating its draft;
-its artifact and attestation must describe that commit. Existing draft/version safeguards stay in place.
+## Project history
 
-## What the packaging script does
-
-`pwsh tools/package-release.ps1` (PowerShell 7; the same file runs on a clone and in Actions):
-
-- publishes the App self-contained for win-x64 into `artifacts/` (git-ignored), building in `artifacts/build` so a
-  TempoMap running from `src/.../bin` cannot hold a file the build needs;
-- takes out `.pdb` and `.lib` files and the ffmpeg libraries `ppy.osu.Framework.NativeLibs` brings along (unused, LGPL;
-  `av_libglesv2.dll` is ANGLE's GL library and stays);
-- adds `README.txt` (from `tools/release/README.template.txt`, `{version}` filled in) and `LICENSE.txt` (the repository's
-  `LICENSE`);
-- checks the folder (TempoMap.exe, the BASS and ONNX Runtime libraries and `Models\beatnet.onnx` are there, nothing
-  unwanted is, the exe's ProductVersion is the InformationalVersion) and fails if not;
-- zips it as `TempoMap-v<version>-win-x64.zip` with a folder of that name inside, and writes `<zip>.sha256`.
-
-Change what a release carries in the script and its README template, not by hand.
-
-## One-time setup on GitHub
-
-- **Branches:** create `develop` from `main`. Settings → Rules → Rulesets: for `main` and `develop` require a pull request
-  before merging, require the status check **CI / build-test** (and **CI / package** and **CI / version** for `main`), and block force
-  pushes. Whoever merges can be you; the rule is there so nothing reaches `main` without CI.
-- **Actions:** Settings → Actions → General → Workflow permissions can stay at *Read repository contents*;
-  `release.yml` asks for what it needs in the workflow itself (`contents: write` to make the draft, and
-  `id-token`/`attestations`/`artifact-metadata: write` to attest). Dependabot proposes monthly updates to the actions into
-  `develop`.
-- **Default branch:** `main`, so the repository page shows what was released.
-- **Attestations** exist for public repositories on every plan; the workflow skips that step in a private one.
-  Anyone can then check a downloaded zip with `gh attestation verify TempoMap-v<version>-win-x64.zip --repo <owner>/<repo>`.
-
-## If something goes wrong
-
-- **CI fails on `NU1901`-`NU1904`:** a package has a published advisory (the build treats them as errors, see
-  `Directory.Build.props`); update the package in `Directory.Packages.props`.
-- **The golden tests are not run in CI** (`--filter "FullyQualifiedName!~GoldenTests"`): they compare Core with stages
-  dumped from the original exe by `tools/dump_golden.py` on the author's machine (`tests/golden/` is git-ignored). Run the
-  full suite locally before a release (`dotnet test -c Release`), and the parity check (`tests/test_parity.py`) when Core changes.
-- **The draft has the wrong content:** delete the draft (no tag was created yet), fix, and run *Release* again from the
-  Actions tab (*Run workflow* on `main`), or merge the fix.
-- **A published release is wrong:** do not move its tag; raise the version and release again, and delete the bad release
-  (and its tag) if it should not stay.
-- **A build for a quick test without the pull request:** `pwsh tools/package-release.ps1` on any clone gives the same zip.
-
-## Notes for keeping the account safe
-
-The repository was suspended once (2026-10-18, reason not given; docs/PHASE1-STATUS.md E34). Releases are the part most
-like what GitHub filters for (a zip with an `.exe` inside), so: publish source first, keep releases as pre-releases until
-they have been tried, put the SHA-256 and the attestation in every release, ship nothing decompiled and no one else's
-beatmap (`tools/make_fixtures.py` makes synthetic ones), and never open a second account to host the same project: appeal
-the first instead.
-
-## Not done here
-
-- Code signing (Windows SmartScreen may ask once for an unsigned exe).
-- Pinning the actions to commit hashes (they use their major version tags; Dependabot keeps them current).
+The original hosting account was suspended on 2026-10-18 without a stated reason
+([E34](PHASE1-STATUS.md)). Use the appeal process for account issues. Keep decompiler output and
+third-party beatmaps out of releases. `tools/make_fixtures.py` generates synthetic fixtures.

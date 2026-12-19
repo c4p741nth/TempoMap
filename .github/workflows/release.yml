@@ -1,9 +1,6 @@
 name: Release
 
-# A push to main (the merge of develop) builds the zip and makes a DRAFT PRE-RELEASE named after the App csproj's
-# InformationalVersion (v20261023.0). Nothing goes public until a person opens the draft and presses Publish.
-# If that version already has a release (or a draft), the run only says so: raise the version in the pull request
-# from develop to release again. docs/RELEASE.md has the whole flow.
+# A main commit gets one draft. The maintainer chooses pre-release or regular release on publish.
 on:
   push:
     branches: [main]
@@ -18,6 +15,7 @@ concurrency:
 
 jobs:
   release:
+    if: github.ref == 'refs/heads/main'
     runs-on: windows-latest
     timeout-minutes: 45
     permissions:
@@ -34,21 +32,30 @@ jobs:
         id: version
         shell: pwsh
         run: |
-          [xml] $xml = Get-Content -Raw src/TimingAnalyzer.App/TimingAnalyzer.App.csproj
-          $info = $xml.SelectSingleNode('//InformationalVersion').InnerText.Trim()
-          $tag = "v$info"
-          # A published release has its tag; a draft has only its name in the list.
-          $known = @(gh release list --limit 200 --json tagName --jq '.[].tagName')
-          gh api "repos/$env:GITHUB_REPOSITORY/git/ref/tags/$tag" *> $null
-          $tagExists = ($LASTEXITCODE -eq 0)
-          $global:LASTEXITCODE = 0
-          if ($known -contains $tag -or $tagExists) {
-            Write-Host "::notice title=No release::$tag already has a release or a tag. Raise Version and InformationalVersion in the App csproj to release again."
+          # Only this write-enabled job can see drafts without tags. Stop if either lookup fails.
+          function Read-Inventory([string] $Resource) {
+            $json = gh api --paginate --slurp "repos/$env:GITHUB_REPOSITORY/${Resource}?per_page=100"
+            if ($LASTEXITCODE -ne 0 -or -not $json) { throw "Cannot list $Resource." }
+            $pages = ConvertFrom-Json -InputObject ($json -join "`n") -NoEnumerate
+            if ($pages -isnot [array] -or $pages.Count -eq 0) { throw "Invalid $Resource response." }
+            foreach ($page in $pages) {
+              if ($page -isnot [array]) { throw "Invalid $Resource page." }
+              foreach ($item in $page) {
+                if ($Resource -eq 'tags') {
+                  @{ tag = $item.name; sha = $item.commit.sha }
+                } else {
+                  @{ tag = $item.tag_name; sha = $item.target_commitish }
+                }
+              }
+            }
+          }
+          $known = @(Read-Inventory tags) + @(Read-Inventory releases)
+          $build = ./tools/bump-version.ps1 -Known $known -Commit $env:GITHUB_SHA
+          if ($null -eq $build) {
             "release=false" | Add-Content -LiteralPath $env:GITHUB_OUTPUT
           } else {
-            "release=true" | Add-Content -LiteralPath $env:GITHUB_OUTPUT
+            "release=true", "info=$($build.Info)" | Add-Content -LiteralPath $env:GITHUB_OUTPUT
           }
-          "tag=$tag" | Add-Content -LiteralPath $env:GITHUB_OUTPUT
 
       - uses: actions/setup-dotnet@v6
         if: steps.version.outputs.release == 'true'
@@ -66,7 +73,9 @@ jobs:
         id: package
         if: steps.version.outputs.release == 'true'
         shell: pwsh
-        run: ./tools/package-release.ps1 -OutputDirectory artifacts
+        env:
+          INFO: ${{ steps.version.outputs.info }}
+        run: ./tools/package-release.ps1 -Info $env:INFO -OutputDirectory artifacts
 
       # Provenance: the zip was built from this commit by this workflow (public repositories on every plan).
       - name: Attest the zip
@@ -88,17 +97,18 @@ jobs:
         if: steps.version.outputs.release == 'true'
         shell: pwsh
         env:
-          TAG: ${{ steps.version.outputs.tag }}
+          TAG: ${{ steps.package.outputs.tag }}
+          INFO: ${{ steps.version.outputs.info }}
           ZIP: ${{ steps.package.outputs.zip }}
           SHA256FILE: ${{ steps.package.outputs.sha256file }}
           SHA256: ${{ steps.package.outputs.sha256 }}
         run: |
           $notes = (Get-Content -Raw tools/release/notes.template.md).
-            Replace('{tag}', $env:TAG).Replace('{sha256}', $env:SHA256).Replace('{commit}', $env:GITHUB_SHA).Replace('{repo}', $env:GITHUB_REPOSITORY)
+            Replace('{tag}', $env:TAG).Replace('{info}', $env:INFO).Replace('{sha256}', $env:SHA256).Replace('{commit}', $env:GITHUB_SHA).Replace('{repo}', $env:GITHUB_REPOSITORY)
           # The pull requests merged since the last release, as GitHub lists them.
           $generated = gh api -X POST "repos/$env:GITHUB_REPOSITORY/releases/generate-notes" -f tag_name=$env:TAG -f target_commitish=$env:GITHUB_SHA --jq .body
-          if ($LASTEXITCODE -ne 0) { $generated = ''; $global:LASTEXITCODE = 0 }
-          Set-Content -LiteralPath release-notes.md -Value ($notes + "`n## Changes`n`n" + $generated) -Encoding utf8
+          if ($LASTEXITCODE -ne 0) { throw "Cannot generate release notes." }
+          Set-Content -LiteralPath release-notes.md -Value ($notes + "`n## Changes`n`n" + ($generated -join "`n")) -Encoding utf8
           gh release create $env:TAG $env:ZIP $env:SHA256FILE --draft --prerelease --target $env:GITHUB_SHA --title "TempoMap $env:TAG" --notes-file release-notes.md
           if ($LASTEXITCODE -ne 0) { throw "gh release create failed" }
-          "### Draft release $env:TAG`n`nOpen it under Releases, read the notes, and press Publish when it is right." | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Encoding utf8
+          "### Draft release $env:TAG`n`nReview the assets and notes under Releases. Keep Pre-release checked or clear it for a regular release, then publish." | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Encoding utf8
