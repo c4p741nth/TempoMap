@@ -9,6 +9,20 @@ public static class AudioDecoder
 {
     private static readonly object Gate = new();
 
+    // BASS plugins are process-wide, shared by waveform decoding and every playback graph.
+    private static readonly Lazy<Errors> LinuxFlac = new(() =>
+        Bass.PluginLoad(Path.Combine(AppContext.BaseDirectory, "libbassflac.so")) != 0 ? Errors.OK : Bass.LastError);
+
+    internal static int OpenStream(string path)
+    {
+        if (OperatingSystem.IsLinux() && path.EndsWith(".flac", StringComparison.OrdinalIgnoreCase)
+            && LinuxFlac.Value is not (Errors.OK or Errors.Already))
+            throw new IOException(FormattableString.Invariant(
+                $"Cannot load libbassflac.so (BASS error {(int)LinuxFlac.Value}). Install BASSFLAC beside TempoMap or use File → Convert audio to Ogg."));
+
+        return Bass.CreateStream(path, 0, 0, BassFlags.Decode | BassFlags.Prescan | BassFlags.Float);
+    }
+
     public static DecodedAudio Read(string path)
     {
         // BASS device initialization is process-global. Serialize ownership of device 0.
@@ -18,7 +32,7 @@ public static class AudioDecoder
             int stream = 0;
             try
             {
-                stream = Bass.CreateStream(path, 0, 0, BassFlags.Decode | BassFlags.Prescan | BassFlags.Float);
+                stream = OpenStream(path);
                 if (stream == 0) throw BassError("read audio file");
                 if (!Bass.ChannelGetInfo(stream, out var info)) throw BassError("read channel info");
                 long bytes = Bass.ChannelGetLength(stream);

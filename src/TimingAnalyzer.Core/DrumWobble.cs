@@ -22,11 +22,15 @@ public static class DrumWobble
 
     /// <summary>Tracked beats are osu! times; the attack is looked for 22 ms later (the trackers' lead on a drum
     /// attack, +21.5 to +23.2 ms on five ranked maps), within ±25 ms.</summary>
-    public static Result? Measure(double[] mono, double rate, IReadOnlyList<TrackedBeat> beats)
+    public static Result? Measure(double[] mono, double rate, IReadOnlyList<TrackedBeat> beats) =>
+        Measure(mono, rate, beats, out _);
+
+    public static Result? Measure(double[] mono, double rate, IReadOnlyList<TrackedBeat> beats, out double[] attacks)
     {
         var kept = beats.Where(b => b.Weight > 0).Select(b => b.TimeMs).ToArray();
         var scratch = new Scratch();
         var attack = kept.Select(t => Attack(mono, rate, t + 22, scratch)).ToArray();
+        attacks = attack.OfType<double>().ToArray();
         var wobble = new List<double>();
         for (int k = 1; k + 1 < kept.Length; k++)
         {
@@ -87,7 +91,7 @@ public static class DrumWobble
             for (int j = i; j < i + 150; j++) level = Math.Max(level, db[j]);
             if (level + 0.5 * rise > best) { best = level + 0.5 * rise; at = i; }
         }
-        return at < 0 ? null : from * 1000 / rate + at / 10.0 - 1;
+        return at < 0 ? null : from * 1000.0 / rate + at / 10.0 - 1;
     }
 
     /// <summary>The first <paramref name="length"/> values of <paramref name="x"/> under a centred moving average of

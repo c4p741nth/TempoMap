@@ -195,10 +195,10 @@ public static class MultiBpmAnalyzer
     public static IReadOnlyList<TimingSection> Analyze(double[] d, MultiBpmOptions? options = null) => Diagnose(d, options).Final;
 
     /// <summary><see cref="Analyze"/> and the tracked beats behind it (the editor measures <see cref="DrumWobble"/> on them).</summary>
-    public static (IReadOnlyList<TimingSection> Sections, IReadOnlyList<TrackedBeat> Beats) AnalyzeWithBeats(double[] d, MultiBpmOptions? options = null)
+    public static (IReadOnlyList<TimingSection> Sections, IReadOnlyList<TrackedBeat> Beats, IReadOnlyList<TimingSection> Unmerged) AnalyzeWithBeats(double[] d, MultiBpmOptions? options = null)
     {
         var stages = Diagnose(d, options);
-        return (stages.Final, stages.Beats);
+        return (stages.Final, stages.Beats, stages.Unmerged);
     }
 
     /// <summary>Every stage of <see cref="Analyze"/>, for the eval harness: tracked beats, the red lines before the

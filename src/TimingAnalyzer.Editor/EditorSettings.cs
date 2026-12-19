@@ -26,7 +26,7 @@ public sealed record EditorSettings
     public int OsuCopyShiftMs { get; init; } = OsuTimingExport.ShiftMs;
     public CopyProfile[] CopyProfiles { get; init; } = [new("osu!", -33), new("Unshifted", 0)];
     public Dictionary<string, string> Shortcuts { get; init; } = [];
-    public string AutoMode { get; init; } = EditorViewModel.NormalMode;
+    public string AutoMode { get; init; } = EditorViewModel.CompareMode;
     public int TableTab { get; init; }
     public double WindowWidth { get; init; } = 1280;
     public double WindowHeight { get; init; } = 720;

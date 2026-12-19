@@ -39,6 +39,82 @@ public class MultiBpmTests
     }
 
     [Fact]
+    public void ShortBreakNeedsTwoSteadyPhasesAndIndependentOnsetsInBetween()
+    {
+        const double from = 32300, to = 36800, end = 70000;
+        var intro = Beats(300, 150, from);
+        var middle = Beats(from, 200, to + 1);
+        var tail = Beats(to + 400, 150, end);
+        var outside = intro.Concat(tail);
+        var all = outside.Concat(middle).OrderBy(b => b.Item1).ToArray();
+        var peaks = all.Select(x => x.Item1).ToArray();
+        var envelope = Envelope(all, end);
+        var detected = new TimingSection(100, 300);
+        var fit = PulseTransitions.RecoverBreak(detected, peaks, envelope);
+        Assert.NotNull(fit);
+        Assert.Equal(3, fit.Length);
+        Assert.Equal(new TimingSection(300, 150), fit[0]);
+        Assert.Equal(new TimingSection(from, 200), fit[1]);
+        Assert.InRange(Math.Abs(fit[2].TimeMs - to), 0, 5);
+        Assert.Equal(150, fit[2].Bpm);
+        var missedStart = peaks.Where(t => t != from).ToArray();
+        Assert.Equal(fit, PulseTransitions.RecoverBreak(detected, missedStart, envelope));
+        Assert.Null(PulseTransitions.RecoverBreak(detected, missedStart, Envelope(all.Where(p => p.Item1 != from), end)));
+        var last = new TimingSection(to, 300);
+        Assert.Equal(fit, PulseTransitions.RecoverBreak([detected, last], peaks, envelope));
+        Assert.Null(PulseTransitions.RecoverBreak([detected, last with { TimeMs = to + 400 }], peaks, envelope));
+        Assert.Null(PulseTransitions.RecoverBreak(detected, peaks, new double[(int)end]));
+        Assert.Null(PulseTransitions.RecoverBreak(detected, outside.Select(p => p.Item1).ToArray(), envelope));
+        Assert.Null(PulseTransitions.RecoverBreak(detected, Beats(300, 150, end).Select(p => p.Item1).ToArray(), envelope));
+    }
+
+    [Fact]
+    public void ShortBreakCanReturnThreeBeatsAfterTheBackwardScanStops()
+    {
+        TimingSection[]? Recover(int count)
+        {
+            const double from = 40300, end = 95000, period = 500;
+            double to = from + count * 400;
+            var onsets = Beats(300, 120, from).Concat(Beats(from, 150, to))
+                .Concat(Beats(to, 120, end)).ToArray();
+            // Two extra peaks make the tail look steady three beats into the faster section.
+            var peaks = onsets.Select(p => p.Item1).Append(to - 2 * period).Append(to - 3 * period).Order().ToArray();
+            return PulseTransitions.RecoverBreak(new TimingSection(100, 240), peaks, Envelope(onsets, end));
+        }
+
+        var fit = Recover(14);
+        Assert.NotNull(fit);
+        Assert.Equal(new TimingSection(40300, 150), fit[1]);
+        Assert.Equal(new TimingSection(45900, 120), fit[2]);
+        Assert.Null(Recover(31));
+    }
+
+    [Fact]
+    public void RepeatedKicksFollowSustainedDriftWithoutSplittingASteadyGrid()
+    {
+        const int rate = 8000;
+        const int end = 48000;
+        var line = new TimingSection(500, 120);
+        var mono = new double[rate * end / 1000];
+        var times = Enumerable.Range(0, 90).Select(i => 500 + i * 500 + Math.Clamp(i - 30, 0, 15) * 2).ToArray();
+        foreach (int t in times)
+        {
+            for (int i = 0; i < 640; i++)
+                mono[t * 8 + i] = Math.Sin(2 * Math.PI * 80 * i / rate) * Math.Exp(-i / 180.0);
+        }
+        var kicks = RepeatedDrums.Find(mono, rate);
+        Assert.Equal(times.Length, kicks.Length);
+        var fitted = RepeatedDrums.Follow(line, kicks, end, [], 0);
+        Assert.NotNull(fitted);
+        Assert.InRange(fitted.Count, 2, 5);
+        Assert.All(times, t => Assert.InRange(Error(fitted, t), 0, 10));
+        var steady = Enumerable.Range(0, 90).Select(i => 530.0 + i * 500).ToArray();
+        Assert.Null(RepeatedDrums.Follow(line, steady, end, [], 0));
+        Assert.Null(RepeatedDrums.Follow(line, kicks[..46], end, [], 0));
+        Assert.Empty(RepeatedDrums.Find(new double[rate * 2], rate));
+    }
+
+    [Fact]
     public void SteadyTempoGivesOneRedLineOnTheBeatsNotTheOffBeats()
     {
         var truth = Beats(1000, 150, 60000).ToList();
@@ -47,6 +123,40 @@ public class MultiBpmTests
         var only = Assert.Single(sections);
         Assert.Equal(150, only.Bpm, 2);
         Assert.All(truth, beat => Assert.True(Error(sections, beat.Item1) < 2, $"beat {beat.Item1}: {Error(sections, beat.Item1):0.0} ms"));
+    }
+
+    [Theory]
+    [InlineData(200, 150)]
+    [InlineData(240, 120)]
+    public void LocalRetryReplacesAFalseRampOnlyWhenBothJoinsAreSupported(double detected, double actual)
+    {
+        const int end = 68100;
+        TimingSection[] expected = [new(100, 180), new(16100, actual), new(48100, 180)];
+        TimingSection[] input = [expected[0], new(16200, detected), new(36100, 195), new(38100, 190), new(40100, 180)];
+        var peaks = BeatModelTiming.GridBeats(expected, 100, end);
+        var envelope = Envelope(peaks.Select(t => (t, 1.0)), end);
+        var result = SectionRetry.Refine(input, envelope, peaks, end);
+        Assert.Equal(expected.Select(p => p.Bpm), result.Select(p => p.Bpm));
+        Assert.All(expected.Zip(result), pair => Assert.InRange(Math.Abs(pair.First.TimeMs - pair.Second.TimeMs), 0, 3));
+        Assert.Same(input, SectionRetry.Refine(input, envelope, BeatModelTiming.GridBeats(input, 100, end), end));
+        if (detected == 240)
+            Assert.Same(input, SectionRetry.Refine(input, envelope, [], end));
+        var noExit = Envelope(peaks.Where(t => t < 48100).Select(t => (t, 1.0)), end);
+        Array.Clear(noExit, 48100, end - 48100);
+        Assert.Same(input, SectionRetry.Refine(input, noExit, peaks, end));
+    }
+
+    [Fact]
+    public void LocalRetryPreservesARealTempoStepAndSteadySections()
+    {
+        const int end = 68100;
+        TimingSection[] grid = [new(100, 180), new(16100, 150), new(36100, 165), new(40100, 180)];
+        var peaks = BeatModelTiming.GridBeats(grid, 100, end);
+        var envelope = Envelope(peaks.Select(t => (t, 1.0)), end);
+        var suspect = grid.ToArray();
+        suspect[1] = new(16200, 200);
+        Assert.Same(suspect, SectionRetry.Refine(suspect, envelope, peaks, end));
+        Assert.Same(grid, SectionRetry.Refine(grid, envelope, peaks, end));
     }
 
     [Fact]
@@ -207,6 +317,18 @@ public class MultiBpmTests
         // Below 240 BPM the measure is not trusted (Veil Of Maya - Mikasa, a 220 map, folds like this).
         var at220 = Envelope(Beats(1000, 220, end).Select((b, i) => (b.Item1, i % 3 == 1 ? 1.0 : 0.3)), end + 2000);
         Assert.Equal(new TimingSection(1000, 220), MultiBpmAnalyzer.Triplet(at220, new TimingSection(1000, 220), end, new MultiBpmOptions()));
+    }
+
+    [Fact]
+    public void AttackAfterFiftySecondsStaysOnTheSongTimeline()
+    {
+        const int rate = 44100;
+        var mono = new double[rate * 52];
+        for (int i = 0; i < rate / 50; i++)
+            mono[51 * rate + i] = Math.Sin(2 * Math.PI * 2500 * i / rate);
+        var time = DrumWobble.Attack(mono, rate, 51000);
+        Assert.NotNull(time);
+        Assert.InRange(time.Value, 50997, 51003);
     }
 
     [Fact]

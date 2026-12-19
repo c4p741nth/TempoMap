@@ -1,85 +1,63 @@
 <#
 .SYNOPSIS
-  Raises the App csproj's Version and InformationalVersion to the next release, vYYYYMMDD.n (docs/RELEASE.md).
-
+  Calculate TempoMap build metadata without editing the project or contacting GitHub.
 .DESCRIPTION
-  Takes today's date (or -Date) and the first n for which v<date>.<n> is not yet a tag or a release on this clone or on
-  GitHub, and writes it to both <Version> (2026.10.26.0) and <InformationalVersion> (20261026.0) in
-  src/TimingAnalyzer.App/TimingAnalyzer.App.csproj, so the two cannot drift apart.
-
-  If the csproj already says that version and it has no tag or release yet, there is nothing to raise and nothing is
-  written. It never goes backwards: a csproj that is already later than the date given is an error.
-
-  What counts as taken: local tags, tags on origin (git ls-remote), and, if gh is installed and logged in, the releases
-  GitHub lists (this is the only way to see a draft, which has no tag yet). Pass -KnownTags to use a list instead of asking.
-
-.PARAMETER Date
-  The release date as yyyyMMdd (default: today).
-
-.PARAMETER KnownTags
-  Tags to treat as taken (e.g. v20261026.0), instead of asking git and gh.
-
-.PARAMETER Project
-  The csproj to edit (default: the App's).
-
-.EXAMPLE
-  pwsh tools/bump-version.ps1
-
-.EXAMPLE
-  pwsh tools/bump-version.ps1 -WhatIf
+  With no arguments, preview the first version of the Bangkok day. The release workflow
+  supplies the complete tag and release inventory, including drafts, and the main SHA.
+  -Info validates an existing version for packaging. -PullRequest creates a preview.
 #>
-[CmdletBinding(SupportsShouldProcess)]
+[CmdletBinding(DefaultParameterSetName = 'Release')]
 param(
-    [string] $Date = [datetime]::Now.ToString('yyyyMMdd', [cultureinfo]::InvariantCulture),
-    [string[]] $KnownTags,
-    [string] $Project = (Join-Path $PSScriptRoot '..' 'src' 'TimingAnalyzer.App' 'TimingAnalyzer.App.csproj')
+    [Parameter(ParameterSetName = 'Release')]
+    [object[]] $Known = @(),
+    [Parameter(ParameterSetName = 'Release')]
+    [ValidatePattern('^[0-9a-f]{40}$')]
+    [string] $Commit,
+    [Parameter(ParameterSetName = 'Preview', Mandatory)]
+    [ValidateRange(1, 2147483647)]
+    [int] $PullRequest,
+    [Parameter(ParameterSetName = 'Package', Mandatory)]
+    [string] $Info,
+    [Parameter(ParameterSetName = 'Release')]
+    [Parameter(ParameterSetName = 'Preview')]
+    [datetimeoffset] $At = [datetimeoffset]::UtcNow
 )
 
 $ErrorActionPreference = 'Stop'
-if ($Date -notmatch '^(\d{4})(\d{2})(\d{2})$') { throw "Date '$Date' is not yyyyMMdd" }
-$Project = (Resolve-Path -LiteralPath $Project).Path
-
-$head = [byte[]]::new(3)
-$stream = [System.IO.File]::OpenRead($Project)
-try { $null = $stream.Read($head, 0, 3) } finally { $stream.Dispose() }
-$bom = $head[0] -eq 0xEF -and $head[1] -eq 0xBB -and $head[2] -eq 0xBF   # write the file back the way it was
-$text = [System.IO.File]::ReadAllText($Project)
-
-if ($text -notmatch '<InformationalVersion>\s*(\d{8})\.(\d+)\s*</InformationalVersion>') {
-    throw "No <InformationalVersion>YYYYMMDD.n</InformationalVersion> in $Project"
-}
-$currentDate = $Matches[1]
-$current = "$($Matches[1]).$($Matches[2])"
-if ($currentDate -gt $Date) { throw "$Project says $current, which is later than $Date; pass -Date if that is not a mistake" }
-
-# ---- which tags are taken ---------------------------------------------------------------------------------------
-if (-not $PSBoundParameters.ContainsKey('KnownTags')) {
-    $KnownTags = @()
-    $KnownTags += @(git tag --list "v$Date.*")
-    $KnownTags += @(git ls-remote --tags origin "refs/tags/v$Date.*" | ForEach-Object { ($_ -split "`t")[1] -replace '^refs/tags/', '' -replace '\^\{\}$', '' })
-    if (Get-Command gh -ErrorAction SilentlyContinue) {
-        $listed = @(gh release list --limit 200 --json tagName --jq '.[].tagName' 2>$null)
-        if ($LASTEXITCODE -eq 0) { $KnownTags += $listed }
-        else { Write-Warning 'gh is not logged in: a draft release of that date would not be seen.' }
-        $global:LASTEXITCODE = 0
+$culture = [cultureinfo]::InvariantCulture
+$day = $At.ToOffset([timespan]::FromHours(7)).ToString('yyyyMMdd', $culture)
+if ($PSCmdlet.ParameterSetName -eq 'Release') {
+    $taken = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($item in $Known) {
+        if (-not $item.tag -or -not $item.sha) { throw 'Incomplete tag or release data.' }
+        if ($item.tag -notmatch '^v[0-9]{8}\.[0-9]+$') { continue }
+        if ($Commit -and $item.sha -eq $Commit) {
+            Write-Host "Commit $Commit already has $($item.tag). Check Releases for a draft and its assets."
+            return
+        }
+        [void]$taken.Add($item.tag)
     }
+    # AssemblyVersion components may be at most 65534.
+    for ($n = 0; $n -le 65534; $n++) {
+        $Info = $day + '.' + $n.ToString($culture)
+        if (-not $taken.Contains("v$Info")) { break }
+    }
+    if ($n -gt 65534) { throw "No build number left for $day." }
+} elseif ($PSCmdlet.ParameterSetName -eq 'Preview') {
+    $Info = $day + '-preview.' + $PullRequest.ToString($culture)
 }
-$taken = @($KnownTags | Where-Object { $_ })
 
-# ---- the next version ------------------------------------------------------------------------------------------
-$n = 0
-while ($taken -contains "v$Date.$n") { $n++ }
-$info = "$Date.$n"
-if ($info -eq $current) {
-    Write-Host "Already at $info and v$info has no tag or release: nothing to raise."
-    return
+if ($Info -ceq 'dev') {
+    $version = '0.0.0'
+    $tag = 'dev'
+} else {
+    if ($Info -cnotmatch '\A([0-9]{8})(?:\.(0|[1-9][0-9]*)|-preview\.[1-9][0-9]*)\z') {
+        throw "Invalid TempoMap version '$Info'."
+    }
+    $date = [datetime]::ParseExact($Matches[1], 'yyyyMMdd', $culture)
+    $revision = [int]$Matches[2]  # Preview numbers can exceed the assembly revision limit.
+    if ($revision -gt 65534) { throw "Invalid revision in '$Info'." }
+    $version = $date.ToString('yyyy.M.d', $culture) + '.' + $revision.ToString($culture)
+    $tag = "v$Info"
 }
-$version = '{0}.{1}.{2}.{3}' -f [int] $Date.Substring(0, 4), [int] $Date.Substring(4, 2), [int] $Date.Substring(6, 2), $n
-
-$text = $text -replace '<Version>[^<]*</Version>', "<Version>$version</Version>"
-$text = $text -replace '<InformationalVersion>[^<]*</InformationalVersion>', "<InformationalVersion>$info</InformationalVersion>"
-if ($PSCmdlet.ShouldProcess($Project, "raise $current to $info (Version $version)")) {
-    [System.IO.File]::WriteAllText($Project, $text, [System.Text.UTF8Encoding]::new($bom))
-    Write-Host "Raised $current to $info (Version $version) in $Project"
-    Write-Host "Commit it on develop, open the pull request into main; the release tag will be v$info."
-}
+[pscustomobject]@{ Info = $Info; Version = $version; Tag = $tag }

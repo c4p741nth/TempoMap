@@ -19,9 +19,11 @@ public sealed class AudioImport(string? ffmpeg = null, string? ffprobe = null)
     }
     public sealed record ToolStatus(string Encoder, bool EncoderAvailable, string Probe, bool ProbeAvailable);
     private const string QualityTag = "TEMPOMAP_VORBIS_QUALITY", SourceTag = "TEMPOMAP_SOURCE_SHA256";
+    // ffmpeg on Linux and macOS has no extension.
+    private static readonly string Executable = OperatingSystem.IsWindows() ? ".exe" : "";
     private static string Tool(string name)
     {
-        string filename = name + ".exe", adjacent = Path.Combine(AppContext.BaseDirectory, filename);
+        string filename = name + Executable, adjacent = Path.Combine(AppContext.BaseDirectory, filename);
         if (File.Exists(adjacent)) return adjacent;
         return (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator)
             .Select(directory => Path.Combine(directory.Trim('"'), filename)).FirstOrDefault(File.Exists) ?? name;
@@ -68,7 +70,7 @@ public sealed class AudioImport(string? ffmpeg = null, string? ffprobe = null)
     private static bool Available(string executable)
     {
         if (File.Exists(executable)) return true;
-        string filename = Path.HasExtension(executable) ? executable : executable + ".exe";
+        string filename = Path.HasExtension(executable) ? executable : executable + Executable;
         return (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator)
             .Any(directory => File.Exists(Path.Combine(directory.Trim('"'), filename)));
     }

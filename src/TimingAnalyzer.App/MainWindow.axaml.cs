@@ -410,7 +410,8 @@ public partial class MainWindow : Window
         await model.AutoTimeAsync((audio, request) => WithCandidates(audio, t => t.Detect(audio, request)),
             audio => WithCandidates(audio, t => t.DetectMulti(audio)),
             (audio, beats) => WithCandidates(audio, t => t.DetectDrift(audio, beats)),
-            audio => WithCandidates(audio, t => t.DetectBeatModel(audio)));
+            audio => WithCandidates(audio, t => t.DetectBeatModel(audio)),
+            audio => WithCandidates(audio, t => t.CompareModes(audio, EditorViewModel.DriftBeatChoices)));
         if (model.HasProposal) model.SetBpmCandidates(candidates);
     }
     private async Task ApplyMulti()

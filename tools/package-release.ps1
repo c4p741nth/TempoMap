@@ -8,8 +8,8 @@
   tools/release/README.template.txt) and LICENSE.txt, checks the result, zips it as TempoMap-v<version>-win-x64.zip with
   the folder of that name inside, and writes the zip's SHA-256 beside it.
 
-  The version is the App csproj's InformationalVersion (YYYYMMDD.n); Version must say the same date and number
-  (2026.10.23.0 for 20261023.0). The release tag is v<InformationalVersion>.
+.PARAMETER Info
+  YYYYMMDD.n for releases, YYYYMMDD-preview.PR for pull requests. Defaults to dev for a local build.
 
 .PARAMETER OutputDirectory
   Where the zip, its .sha256 and the staging folder go (default: artifacts beside the repository root, git-ignored).
@@ -19,7 +19,8 @@
 #>
 [CmdletBinding()]
 param(
-    [string] $OutputDirectory = (Join-Path $PSScriptRoot '..' 'artifacts')
+    [string] $OutputDirectory = (Join-Path $PSScriptRoot '..' 'artifacts'),
+    [string] $Info = 'dev'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -27,17 +28,8 @@ $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $project = Join-Path $root 'src' 'TimingAnalyzer.App' 'TimingAnalyzer.App.csproj'
 
 # ---- version ---------------------------------------------------------------------------------------------------
-[xml] $xml = Get-Content -Raw -LiteralPath $project
-$info = $xml.SelectSingleNode('//InformationalVersion').InnerText.Trim()
-$version = $xml.SelectSingleNode('//Version').InnerText.Trim()
-if ($info -notmatch '^(\d{4})(\d{2})(\d{2})\.(\d+)$') {
-    throw "InformationalVersion '$info' is not YYYYMMDD.n"
-}
-$expected = '{0}.{1}.{2}.{3}' -f [int] $Matches[1], [int] $Matches[2], [int] $Matches[3], [int] $Matches[4]
-if ($version -ne $expected) {
-    throw "Version '$version' does not match InformationalVersion '$info' (it should be '$expected'); change both in $project"
-}
-$tag = "v$info"
+$metadata = & (Join-Path $PSScriptRoot 'bump-version.ps1') -Info $Info
+$tag = $metadata.Tag
 $name = "TempoMap-$tag-win-x64"
 
 # ---- publish -----------------------------------------------------------------------------------------------------
@@ -52,7 +44,8 @@ New-Item -ItemType Directory -Path $staging -Force | Out-Null
 Write-Host "Publishing $name ..."
 # The build goes to its own folder (BaseOutputPath), so a TempoMap running from src/.../bin cannot hold a file this build needs.
 $build = (Join-Path $OutputDirectory 'build') + [System.IO.Path]::DirectorySeparatorChar
-dotnet publish $project -c Release -r win-x64 --self-contained true -p:DebugType=None -p:DebugSymbols=false "-p:BaseOutputPath=$build" -o $staging
+dotnet publish $project -c Release -r win-x64 --self-contained true -p:DebugType=None -p:DebugSymbols=false `
+    "-p:Version=$($metadata.Version)" "-p:InformationalVersion=$Info" "-p:BaseOutputPath=$build" -o $staging
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed ($LASTEXITCODE)" }
 
 # ---- take out what a release does not carry ---------------------------------------------------------------------
@@ -83,7 +76,7 @@ foreach ($file in Get-ChildItem -LiteralPath $staging -Recurse -File) {
 $exe = Join-Path $staging 'TempoMap.exe'
 if (Test-Path -LiteralPath $exe) {
     $product = (Get-Item -LiteralPath $exe).VersionInfo.ProductVersion
-    if (-not $product.StartsWith($info)) { $problems += "TempoMap.exe says version '$product', expected '$info'" }
+    if ($product -cne $Info) { $problems += "TempoMap.exe says version '$product', expected '$Info'" }
 }
 if ($problems.Count -gt 0) { throw ("The release folder is not right:`n  " + ($problems -join "`n  ")) }
 
@@ -93,7 +86,8 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $sha256 = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
 Set-Content -LiteralPath "$zip.sha256" -Value "$sha256  $name.zip" -Encoding ascii
 
-$entries = [System.IO.Compression.ZipFile]::OpenRead($zip).Entries.Count
+$archive = [System.IO.Compression.ZipFile]::OpenRead($zip)
+try { $entries = $archive.Entries.Count } finally { $archive.Dispose() }
 $megabytes = [math]::Round((Get-Item -LiteralPath $zip).Length / 1MB, 1)
 Write-Host ""
 Write-Host "$zip"

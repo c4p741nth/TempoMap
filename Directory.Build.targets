@@ -1,0 +1,10 @@
+<?xml version="1.0"?>
+<Project>
+  <!-- Local BASSFLAC files for Linux executables, prepared as described in docs/AUDIO-IMPORT.md. -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'linux-x64' and ('$(OutputType)' == 'Exe' or '$(OutputType)' == 'WinExe')">
+    <BassFlacDir>$(MSBuildThisFileDirectory)artifacts/bassflac/linux-x64</BassFlacDir>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(BassFlacDir)' != '' and Exists('$(BassFlacDir)/libbassflac.so')">
+    <None Include="$(BassFlacDir)/libbassflac.so;$(BassFlacDir)/bassflac.txt;$(BassFlacDir)/COPYING.Xiph" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"/>
+  </ItemGroup>
+</Project>

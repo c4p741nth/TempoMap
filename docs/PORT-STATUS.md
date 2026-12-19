@@ -28,6 +28,86 @@ Status values: `todo`, `in-progress`, `done`, `blocked`.
 
 ## Last stop
 
+- 2026-12-19 · E110 on base cd57f0d. Automated release versions and kept manual publication.
+  Core passed 87/87. No changes to the port or its fixtures. See [E110 checks](PHASE1-STATUS.md#e110-checks).
+
+- 2026-12-18 · E109 on base cf316e2 with E108. Offset hints now require absolute timing evidence.
+  Core passed 87/87. The single-tempo port and parity fixtures are unchanged.
+  See [E109 checks](PHASE1-STATUS.md#e109-checks).
+
+- 2026-12-18 · E108 on base cf316e2 (E107). Auto-time previews both waveform edge settings.
+  Core passed 87/87. The single-tempo port and parity fixtures are unchanged.
+  See [E108 checks](PHASE1-STATUS.md#e108-checks).
+
+- 2026-12-18 · E107 on base 8e629c8 (E106). Normal follows changes in acceleration.
+  Core passed 87/87. The single-tempo port and parity fixtures are unchanged.
+  See [E107 checks](PHASE1-STATUS.md#e107-checks).
+
+- 2026-12-18 · E106 on base a6fedbe (E104–E105). Normal recovers stepped tempo changes.
+  Core passed 85/85. Single-tempo parity, reference and expected data are untouched.
+  See [E106 checks](PHASE1-STATUS.md#e106-checks).
+
+- 2026-12-18 · E105 on base da985bc. Compare synchronized tempo levels separately
+  from strict grid agreement. Core passed 82/82. Parity reference and expected
+  data are unchanged. See [E105 checks](PHASE1-STATUS.md#e105-checks).
+
+- 2026-12-18 · E104 on base da985bc. Normal checks pulse runs and tempo ratios.
+  Core passed 82/82. The single-tempo parity path, reference and golden data are unchanged.
+  See [E104 checks](PHASE1-STATUS.md#e104-checks).
+
+- 2026-12-18 · E103 on base 706e952. Normal checks short changes across encodings.
+  Core passed 74/74. Parity entry point, reference and expected results unchanged.
+  See [E103 checks](PHASE1-STATUS.md#e103-checks).
+
+- 2026-12-18 · Verified E102 at 706e952 through the Linux desktop shortcut. Normal
+  reproduced the three ReCreate lines from audio alone. No engine or parity changes.
+  See [the editor checkpoint](PHASE1-STATUS.md#last-stop).
+
+- 2026-12-18 · Codex · E98–E102 on base 3f6c496. Normal can follow repeating drum
+  waveforms and recover a short change inside a fast single-tempo estimate. Core passed
+  73/73. No changes to the parity entry point, reference or expected results.
+  See [E98–E102 checks](PHASE1-STATUS.md#e98e102-checks).
+
+- 2026-12-18 · Codex · E94–E97 on base ece8956. Fixed overflow when measuring drum attacks
+  and added local fractional ramp fitting for Normal. Core passed 71/71. CLI, reference and
+  parity fixtures unchanged. See [E94–E97 checks](PHASE1-STATUS.md#e94e97-checks).
+
+- 2026-12-18 · Codex · E90–E93 on base 2edba02. Normal checks long tempo steps and earlier
+  returns to a stable tempo. Core passed 68/68. CLI, reference and parity fixtures unchanged.
+  See [E90–E93 checks](PHASE1-STATUS.md#e90e93-checks) for the editor and local projects.
+
+- 2026-12-18 · Codex · E84–E89 on base c899aa7. Normal checks alternating beats and traces
+  short tempo changes. Compare all checks sustained misses. Core passed 65/65. CLI, reference
+  and parity fixtures unchanged. See [E84–E89 checks](PHASE1-STATUS.md#e84e89-checks).
+
+- 2026-12-17 · Codex · E80–E83 on base a99f662. Normal rechecks slow sections and Compare all
+  discounts dense Beat model grids. Core passed 60/60. CLI, reference and parity fixtures unchanged.
+  See [E80–E83 checks](PHASE1-STATUS.md#e80e83-checks).
+
+- 2026-12-17 · Codex · E75–E79 on base 39bd5ba. Normal fits short tempo changes after
+  multi-BPM detection. Compare all shows local agreement. Core passed 57/57. CLI, reference and
+  parity fixtures unchanged. See [E75–E79 checks](PHASE1-STATUS.md#e75e79-checks).
+
+- 2026-12-17 · Codex · E74 on base 41e569d. Compare all previews the highest model match.
+  Core passed 53/53. The detector and parity fixtures are unchanged.
+  See [E74 checks](PHASE1-STATUS.md#e74-checks).
+
+- 2026-12-17 · Codex · E73 on base 807624f with E71–E72. Normal checks tempo levels on slow
+  plateaus and fast endings. Core passed 53/53. CLI and parity fixtures unchanged.
+  See [E73 checks](PHASE1-STATUS.md#e73-checks).
+
+- 2026-12-17 · Codex · E72 on base 807624f with E71. The editor's ramp fitter can detect a
+  second change near the end. Core passed 51/51. No CLI or parity fixture changes. See [E72 checks](PHASE1-STATUS.md#e72-checks).
+
+- 2026-12-17 · Codex · E71 on base 807624f. The editor calls a new Core ramp fitter.
+  Core passed 49/49. Original CLI analysis and parity fixtures unchanged. See [E71 checks](PHASE1-STATUS.md#e71-checks).
+
+- 2026-12-17 · Codex · E70 Linux FLAC verified on base d6eee76. Audio and build changes only.
+  Core and parity fixtures are unchanged. See [Linux FLAC setup](AUDIO-IMPORT.md#flac-on-linux-x64).
+
+- 2026-12-17 · Codex · E69 measured on base 2110bf6. The drift check stays in eval.
+  Core passed 46/46. No port or parity fixture changes. See [E69 checks](PHASE1-STATUS.md#e69-checks).
+
 F01–F18, A1/A2/A3 and all B/C are implemented and verified. A4/A5/A7 were explicitly excluded.
 **U1–U10 are all done.** The A6 deletion was run by the user on 2026-10-26; do not redo the features. Next: commit (user handles Git),
 then the listening/osu! acceptance checks.

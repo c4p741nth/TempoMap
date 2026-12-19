@@ -31,7 +31,12 @@ public partial class MainWindow
             { recoveryTimer.Stop(); recoveryTimer.Start(); }
         };
         Closing += GuardClosing;
-        Opened += async (_, _) => await OfferRecovery();
+        // A song, .osu or .tmap given on the command line (Open with, tools/run-linux.sh) opens instead of the recovery offer.
+        Opened += async (_, _) =>
+        {
+            if (Environment.GetCommandLineArgs().Skip(1).FirstOrDefault(File.Exists) is { } path) await model.LoadAsync(Path.GetFullPath(path));
+            else await OfferRecovery();
+        };
         RebuildRecent();
     }
 

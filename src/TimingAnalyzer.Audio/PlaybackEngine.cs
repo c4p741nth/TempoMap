@@ -145,7 +145,7 @@ public sealed class PlaybackEngine : IPlaybackEngine
         Bass.CurrentDevice = device;
         try
         {
-            song = Handle(Bass.CreateStream(path, 0, 0, BassFlags.Decode | BassFlags.Float | BassFlags.Prescan), "open song");
+            song = Handle(AudioDecoder.OpenStream(path), "open song");
             Check(Bass.ChannelGetInfo(song, out var info), "read song format");
             rate = info.Frequency;
             long bytes = Bass.ChannelGetLength(song);
@@ -171,7 +171,7 @@ public sealed class PlaybackEngine : IPlaybackEngine
                 if (actual > seekBytes)
                 {
                     Bass.StreamFree(song);
-                    song = Handle(Bass.CreateStream(path, 0, 0, BassFlags.Decode | BassFlags.Float | BassFlags.Prescan), "reopen song for exact seek");
+                    song = Handle(AudioDecoder.OpenStream(path), "reopen song for exact seek");
                     actual = Bass.ChannelGetPosition(song);
                 }
                 if (actual < 0 || actual > seekBytes) throw new IOException("The decoder cannot reach the requested audio frame.");
